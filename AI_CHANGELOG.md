@@ -1146,3 +1146,63 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Tồn đọng:**
   - Chưa nghe thử chất lượng bài.
   - Chưa đẩy các sửa lên GitHub.
+
+## 2026-11-29 18:10 +07:00 — Tự đồng bộ Cover Audio Tool + .exe + GitHub sau mỗi lần sửa code
+
+- **Yêu cầu:** «mỗi lần sửa đổi data, thay đổi code sẽ auto update tool tách ngoài và dữ liệu .exe»; người dùng chọn tự đẩy lên GitHub khi test xanh.
+- **Nguyên nhân:** trước đây sửa tool chính xong phải tự chép tay sang `Cover Audio Tool/`, tự build giao diện / .exe và tự đẩy 2 repo; Cover Audio Tool đã tụt sau tool chính (thiếu chế độ ChatGPT sáng tác, sửa lỗi `[Final Chorus]`…).
+- **File đã đổi:**
+  - Mới: `.claude/sync/sync_tools.py` (chỉ trên máy, không lên GitHub). Script gộp 3 chiều bằng `git merge-file`, mốc là bản tool chính ở lần đồng bộ trước (`.claude/sync/base/`). Nó giữ nguyên chỗ riêng của bản chỉ-audio. Script sao lưu bản cũ vào `Cover Audio Tool/Trash/auto_sync_<giờ>/`. Nó chạy py_compile và 10 bộ test nhanh, build `frontend/dist` (mượn tạm node_modules của tool chính qua lối tắt), build lại `.exe` khi `launcher_exe/` đổi, rồi đẩy Music-Cover và MasterAudio. Khi đẩy, script luôn loại `.exe/.db/.env/cookie/data/` và quét chuỗi giống key/email. Nếu test hoặc build lỗi, script trả lại bản cũ và không đẩy. Các cờ: `--dry-run`, `--no-push`, `--hook`, `--mark-resolved`.
+  - Mới: `.claude/settings.json`: Stop hook chạy script sau mỗi lượt sửa.
+  - `AGENTS.md` (chỉ trên máy): thêm quy tắc tự đồng bộ.
+  - Cover Audio Tool, gộp tay lần đầu (2 file trùng chỗ sửa):
+    - `frontend/src/api/projects.ts`: thêm `useCreateAiSongs`, luôn `audio_only`.
+    - `frontend/src/components/projects/ProjectFormModal.tsx`: thêm lựa chọn «🤖 Sáng tác bài mới bằng ChatGPT», chỉ audio.
+    - `.gitignore`: thêm lại dòng `/*.exe`.
+    - Bản cũ ở `Cover Audio Tool/Trash/backup_truoc_gop_ai_mode_20261129/`.
+- **Trước/Sau:** Trước đây Cover Audio Tool phải cập nhật tay. Giờ sau mỗi lượt sửa, nó tự nhận 16 file mới và tự build lại giao diện. MasterAudio đã được đẩy (commit `510e485`, 49 file).
+- **Kiểm thử:**
+  - Chạy thử `--dry-run`: hết trùng sau khi gộp tay.
+  - Chạy `--no-push`: 122 test xanh, build giao diện Cover Audio Tool OK, lối tắt node_modules đã gỡ.
+  - Backend Cover Audio Tool import OK, có `/api/projects/ai-songs`.
+  - Bản clone MasterAudio mới không có .exe / .db / cookie.
+  - Chạy thử hook không có thay đổi: thoát ngay, mã 0. Giả lập 1 file đổi: in đúng JSON `systemMessage`.
+- **Kết quả:** xong.
+- **Tồn đọng:**
+  - Sửa trực tiếp trong Cover Audio Tool, không qua tool chính, thì không tự đẩy. Muốn đẩy, chạy `sync_tools.py` sau khi tạo file `.claude/sync/.pending_push`.
+  - `.exe` không lên GitHub (cố ý); máy khác nhận .exe mới khi bấm `update.bat`.
+  - Đã mở thử Cover Audio Tool (cổng 8200): hộp New Project hiện «🤖 Sáng tác bài mới bằng ChatGPT», không lỗi console. Chưa bấm tạo bài thật (tốn credit).
+
+## 2026-11-29 18:10 +07:00 (lượt 2) — Tuỳ chỉnh RIÊNG từng bài khi tạo Mix Set / Track lẻ
+
+- **Yêu cầu:** khi tạo nhiều bài lẻ hoặc Mix Set, chọn được cho mỗi bài: chủ đề, phong cách, thể loại nhạc, nhạc cụ thêm. Giao diện dễ theo dõi, dễ dùng.
+- **Nguyên nhân:** trước đây cả lô dùng chung 1 thể loại / chủ đề / phong cách. Nhạc cụ chỉ đổi được từng bài sau khi tạo, ở tab ② Suno Cover.
+- **File đã đổi** (sao lưu ở `Trash/backup_truoc_tuy_chinh_tung_bai_20261129/`):
+  - Mới: `backend/song_options.py`: đọc và kiểm tra JSON `song_options`, đổi thành cột SourceSong, chọn giá trị hiệu lực (riêng bài > project).
+  - `backend/models.py`: SourceSong thêm `song_music_style`, `song_cover_style`, `song_theme`.
+  - `backend/migrations.py`: M040 thêm 3 cột trên (TEXT NOT NULL DEFAULT '').
+  - `backend/batch_service.py`: `create_cover_mixset` / `create_cover_singles` nhận `song_options`. Track lẻ ghi thể loại/chủ đề riêng vào project và tạo CoverSettings khi có phong cách riêng.
+  - `backend/routers/projects.py`:
+    - Mới `POST /api/projects/list-preview`: đọc thử file Word/Excel/txt, không ghi DB.
+    - `/mixset`, `/singles`, `/from-list` nhận `song_options`.
+  - `backend/routers/sources.py`: trả thêm 3 trường mới.
+  - `backend/cover/suno_jobs.py`: thể loại / chủ đề / phong cách gửi AI Music Director lấy theo bài nếu có.
+  - Frontend:
+    - Mới `components/projects/SongOptionsEditor.tsx`.
+    - Sửa `ProjectFormModal.tsx`, `SunoCoverPanel.tsx` (nhãn nhỏ 🎼🎨🎷💭 cho từng bài), `api/projects.ts`, `api/sources.ts`, `types/index.ts`.
+  - Mới `tests/test_song_options.py`.
+- **Trước/Sau:**
+  - Trước: chọn file danh sách → chỉ có cài đặt chung.
+  - Sau: chọn file xong hiện mục «🎛️ Tuỳ chỉnh từng bài (không bắt buộc)», có bộ đếm x/y bài. Mỗi bài 1 thẻ gồm Thể loại (gợi ý sẵn + tự nhập), Phong cách (Ballad / Remix / Acoustic / Giữ nguyên), Nhạc cụ (theo chung / AI tự chọn / không thêm / 9 nhạc cụ / Khác tự nhập), Chủ đề.
+  - Ô trống hiện chữ xám «Theo chung: …». Bài có cài riêng viền màu + nhãn «riêng» + nút ↺.
+  - Tick nhiều bài → thanh «Áp dụng nhanh cho N bài». Nút «↺ Bỏ hết cài đặt riêng».
+  - File Word/Excel giờ cũng đọc thử được ngay (trước chỉ .txt).
+- **Kiểm thử:**
+  - `unittest` `test_song_options`, `test_cover_singles_batch`, `test_batch_create_guard`: 18 test OK.
+  - `tsc --noEmit` sạch, `npm run build` OK.
+  - Mở bản thử cổng 8101: chọn file 3 bài → bảng hiện đúng. Chỉnh bài 1 (Deep House / Remix / Đàn bầu tự nhập / chủ đề), áp nhanh Saxophone cho bài 2–3, ↺ bài 3 → bộ đếm 2/3. Gói gửi lên có `song_options` đúng 2 bài. Đã chặn yêu cầu nên không tạo project thật.
+- **Kết quả:** xong.
+- **Tồn đọng:**
+  - Cần khởi động lại tool chính để chạy migration M040. Lúc này không có job đang chạy.
+  - Chưa chạy thật 1 lô có cài đặt riêng (tốn credit).
+  - Ô sửa ở tab ② hiện chỉ đổi nhạc cụ; thể loại / chủ đề / phong cách riêng chỉ xem, chưa sửa được sau khi tạo.

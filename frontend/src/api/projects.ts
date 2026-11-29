@@ -107,6 +107,7 @@ export function useCreateMixSet() {
       body.append('cast_mode', data.cast_mode ?? 'character_pet');
       body.append('footage_scene_mode', data.footage_scene_mode ?? 'auto');
       body.append('audio_only', String(data.audio_only ?? false));
+      if (data.song_options?.length) body.append('song_options', JSON.stringify(data.song_options));
       // Track lẻ: mỗi dòng một project riêng (ảnh bìa + video khác nhau).
       return (await api.post<BatchRun>(single ? '/api/projects/singles' : '/api/projects/mixset', body, {
         timeout: 600_000,
@@ -114,6 +115,15 @@ export function useCreateMixSet() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
   });
+}
+
+/** Đọc thử file danh sách (Word/Excel/txt) → các dòng bài, để hiện bảng
+ *  «Tuỳ chỉnh từng bài» trước khi tạo. Không ghi gì vào máy chủ. */
+export async function previewSongList(file: File) {
+  const body = new FormData();
+  body.append('file', file);
+  return (await api.post<{ lines: string[]; invalid: string[] }>(
+    '/api/projects/list-preview', body, { timeout: 60_000 })).data;
 }
 
 /** «🤖 Sáng tác bài mới bằng ChatGPT»: ChatGPT lên ý tưởng + tên bài ngay (vài
@@ -163,6 +173,7 @@ export function useCreateFromList() {
       body.append('intro_mode', data.intro_mode ?? 'thumbnail');
       body.append('cast_mode', data.cast_mode ?? 'character_pet');
       body.append('footage_scene_mode', data.footage_scene_mode ?? 'auto');
+      if (data.song_options?.length) body.append('song_options', JSON.stringify(data.song_options));
       return (await api.post<{ kind: string; project_ids: number[]; songs: number }>(
         '/api/projects/from-list', body, { timeout: 120_000 })).data;
     },

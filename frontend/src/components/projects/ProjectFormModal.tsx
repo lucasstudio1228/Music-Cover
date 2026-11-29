@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type {
   AiSongsCreate, CastMode, FootageSceneMode, IntroMode, MixSetCreate, Project, ProjectCreate, ProjectKind,
 } from '../../types';
-import { useBatchStyles } from '../../api/projects';
+import { previewSongList, useBatchStyles } from '../../api/projects';
+import SongOptionsEditor, { songOptionsPayload, type SongOptionMap } from './SongOptionsEditor';
 import { useChannelMappings, useChannelLooks, type ChannelMapping } from '../../api/youtube';
 import MusicLineSelect from '../shared/MusicLineSelect';
 
@@ -172,6 +173,9 @@ export default function ProjectFormModal({
   const [songFile, setSongFile] = useState<File | null>(null);
   const [songLineCount, setSongLineCount] = useState<number | null>(null);
   const [songFileError, setSongFileError] = useState('');
+  // «🎛️ Tuỳ chỉnh từng bài»: các dòng bài đọc từ file + cài đặt riêng từng bài.
+  const [songLines, setSongLines] = useState<string[]>([]);
+  const [songOptions, setSongOptions] = useState<SongOptionMap>({});
   const [instrument] = useState(initial?.instrument ?? '');
   const [musicStyle, setMusicStyle] = useState(initial?.music_style ?? '');
   // Dòng nhạc (VN / US-UK / Chinese…) — cùng thể loại để tự chọn kênh đăng nháp.
@@ -448,6 +452,7 @@ export default function ProjectFormModal({
         cast_mode: castMode,
         footage_scene_mode: footageSceneMode,
         audio_only: audioOnly,
+        song_options: songOptionsPayload(songLines, songOptions),
       }, { autoRun: runAuto });
       return;
     }
@@ -483,19 +488,29 @@ export default function ProjectFormModal({
     setSongFile(file);
     setSongLineCount(null);
     setSongFileError('');
+    setSongLines([]);
     if (!file) return;
     const lower = file.name.toLowerCase();
     if (!LIST_EXTS.some((ext) => lower.endsWith(ext))) {
       setSongFileError('Chỉ nhận file Word (.docx, .doc), Excel (.xlsx, .xls), .txt hoặc .csv.');
       return;
     }
-    if (lower.endsWith('.txt')) {
-      const lines = (await file.text()).split(/\r?\n/).map((v) => v.trim()).filter(Boolean);
-      const invalid = lines.find((v) => !/\s[-–—]\s/.test(v));
-      if (!lines.length) setSongFileError('File TXT chưa có bài hát.');
-      else if (invalid) setSongFileError(`Dòng sai định dạng: “${invalid}”`);
+    // Máy chủ đọc thử mọi loại file (Word/Excel/txt) → hiện bảng tuỳ chỉnh từng bài.
+    try {
+      const { lines, invalid } = await previewSongList(file);
+      if (!lines.length) setSongFileError('File chưa có bài hát.');
+      else if (invalid.length) setSongFileError(`Dòng sai định dạng: “${invalid[0]}”`);
       else if (lines.length > 50) setSongFileError(`Tối đa 50 bài (file có ${lines.length} dòng).`);
-      else setSongLineCount(lines.length);
+      else {
+        setSongLineCount(lines.length);
+        setSongLines(lines);
+        // Giữ cài đặt riêng của những bài vẫn còn trong file mới.
+        setSongOptions((prev) => Object.fromEntries(
+          Object.entries(prev).filter(([line]) => lines.includes(line))));
+      }
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setSongFileError(typeof detail === 'string' ? detail : 'Không đọc được file danh sách.');
     }
   }
 
@@ -503,7 +518,9 @@ export default function ProjectFormModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <form
         onSubmit={submit}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-surface p-6 shadow-xl"
+        className={`max-h-[90vh] w-full ${
+          batchMode && !aiMode && songLines.length ? 'max-w-3xl' : 'max-w-lg'
+        } overflow-y-auto rounded-xl bg-surface p-6 shadow-xl`}
       >
         <h3 className="mb-4 text-lg font-semibold text-white">
           {isEdit ? 'Edit Project' : 'New Project'}
@@ -854,6 +871,19 @@ export default function ProjectFormModal({
                 </span>
               </label>
             </div>
+
+            {!aiMode && !songFileError && songLines.length > 0 && (
+              <SongOptionsEditor
+                lines={songLines}
+                value={songOptions}
+                onChange={setSongOptions}
+                genres={[...new Set([...COVER_GENRES, ...channelStyles.filter((g) => g.trim())])]}
+                defaultGenre={musicStyle}
+                defaultTheme={theme}
+                defaultInstrumentAuto={creativeInstrument}
+                singles={singles}
+              />
+            )}
 
             {runAuto && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
               <p className="text-sm font-medium text-amber-200">
