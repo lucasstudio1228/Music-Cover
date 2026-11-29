@@ -37,7 +37,9 @@ _RULES_VI = """LUẬT SÁNG TÁC (bắt buộc):
 3. CẤU TRÚC: [Intro] (không lời hoặc 1–2 câu) → [Verse 1] 4–8 câu → [Pre-Chorus] 2–4 câu
    → [Chorus] 4–8 câu có câu HOOK lặp lại → [Verse 2] 4–8 câu (phát triển câu chuyện,
    không lặp Verse 1) → [Pre-Chorus] → [Chorus] → [Bridge] 2–4 câu (góc nhìn/cao trào mới)
-   → [Final Chorus] → [Outro] 1–2 câu. Mỗi thẻ 1 dòng riêng, viết tiếng Anh trong [ ].
+   → [Chorus] (lặp lần cuối) → [Outro] 1–2 câu. Mỗi thẻ 1 dòng riêng, CHỈ dùng đúng các
+   thẻ: [Intro] [Verse 1] [Verse 2] [Pre-Chorus] [Chorus] [Bridge] [Outro] — không thêm chữ
+   khác trong [ ] (không viết [Final Chorus], [Chorus 2], [Verse 1 - Soft]…).
 4. HÌNH ẢNH: dùng chi tiết cụ thể (nơi chốn, đồ vật, thời tiết, mùa) thay vì sáo rỗng;
    giữ nhất quán ngôi kể (anh/em, tôi/người…) suốt bài.
 5. HỢP THỂ LOẠI: chọn từ ngữ, độ dài câu và cảm xúc đúng thể loại/dòng nhạc đã chọn.
@@ -199,6 +201,26 @@ def validate_lyrics(lyrics: str) -> list[str]:
     return errs
 
 
+_CANON_TAGS = (("pre-chorus", "Pre-Chorus"), ("prechorus", "Pre-Chorus"),
+               ("pre chorus", "Pre-Chorus"), ("chorus", "Chorus"), ("hook", "Chorus"),
+               ("bridge", "Bridge"), ("intro", "Intro"), ("outro", "Outro"),
+               ("verse", "Verse"))
+
+
+def _canonical_tag(inner: str) -> str:
+    """«Final Chorus» → «Chorus», «Verse 2 - Soft» → «Verse 2». Thẻ lạ → "" (bỏ).
+    Chỉ giữ thẻ chuẩn để bộ đối chiếu lời (AI Music Director) không coi chữ trong
+    thẻ là lời hát."""
+    low = " ".join(inner.lower().replace("_", " ").split())
+    for key, canon in _CANON_TAGS:
+        if key in low:
+            if canon == "Verse":
+                m = re.search(r"verse\s*(\d+)", low)
+                return f"Verse {m.group(1)}" if m else "Verse"
+            return canon
+    return ""
+
+
 def _normalize_lyrics(text: Any) -> str:
     raw = str(text or "").replace("\r", "")
     out: list[str] = []
@@ -206,7 +228,10 @@ def _normalize_lyrics(text: Any) -> str:
         s = " ".join(ln.split())
         s = re.sub(r"^\d+[\.\)]\s*", "", s)
         if s.startswith("[") and s.endswith("]"):
-            s = "[" + " ".join(s[1:-1].replace("_", " ").split()) + "]"
+            tag = _canonical_tag(s[1:-1])
+            if not tag:
+                continue
+            s = f"[{tag}]"
             if out and out[-1] != "":
                 out.append("")
         if s or (out and out[-1] != ""):

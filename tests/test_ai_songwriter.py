@@ -93,6 +93,24 @@ class SongwriterTests(unittest.TestCase):
     def test_validate_lyrics_ok(self):
         self.assertEqual([], ai_songwriter.validate_lyrics(LYRICS))
 
+    def test_odd_tags_are_canonicalized(self):
+        raw = "[Final Chorus]\nA b\n[Verse 1 - Soft]\nc\n[Spoken]\nd\n[Pre-Chorus 2]\ne"
+        out = ai_songwriter._normalize_lyrics(raw)
+        self.assertIn("[Chorus]", out)
+        self.assertIn("[Verse 1]", out)
+        self.assertIn("[Pre-Chorus]", out)
+        self.assertNotIn("Final", out)
+        self.assertNotIn("Soft", out)
+        self.assertNotIn("[Spoken]", out)
+        self.assertIn("d", out.split("\n"))
+
+    def test_final_chorus_tag_is_not_counted_as_sung_words(self):
+        # Lỗi thật 29/11: «[Final Chorus]» bị coi là lời → Director báo lệch từ 3 lần.
+        from backend.cover.music_director import clean_raw_lyrics_for_director
+        clean = clean_raw_lyrics_for_director("[Chorus]\nTôi hát say\n[Final Chorus]\nNhững dư âm")
+        self.assertNotIn("final", clean.lower())
+        self.assertNotIn("chorus", clean.lower())
+
 
 class PrepareOriginalTests(unittest.TestCase):
     def _drv(self):

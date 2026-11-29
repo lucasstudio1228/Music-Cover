@@ -74,8 +74,9 @@ const SUNO_BADGE: Partial<Record<SunoStatus, { label: string; cls: string }>> = 
 // Bài «Tạo cover trên Suno» sẽ làm (khớp với server: suno/start).
 const RETRY_STATES: SunoStatus[] = ['redo', 'failed', 'stopped', 'queued', 'running'];
 // Suno chỉ nhận bản WAV đã xuất qua bước chỉnh tempo, không dùng thẳng file gốc.
+// Bài MỚI ChatGPT sáng tác (ai_original): không có bài gốc / bản tempo — chỉ cần lời.
 const ready = (s: SourceSong) => s.status !== 'skipped_no_lyrics'
-  && s.has_file && s.tempo_ready && s.lyric_line_count > 0;
+  && (s.status === 'ai_original' || (s.has_file && s.tempo_ready)) && s.lyric_line_count > 0;
 const wantsSuno = (s: SourceSong, w?: SunoWorker) =>
   s.status !== 'excluded' && ready(s) && s.suno_status !== 'rejected'
   && w?.current !== s.id && !w?.pending.includes(s.id)
@@ -704,7 +705,9 @@ function SourceRow({ projectId, s, index, worker }:
       <div className="mt-2 flex flex-wrap items-center gap-2 pl-8">
         {s.has_file
           ? <a className={btnSm} href={sourceAudioUrl(s.id)} download={s.file_name}>⬇ File gốc</a>
-          : s.status !== 'manual' && <span className="text-xs text-orange-300">chưa tải được file gốc</span>}
+          : s.status === 'ai_original'
+            ? <span className="text-xs text-indigo-300">🤖 bài mới — Suno tạo từ đầu, không cần file gốc</span>
+            : s.status !== 'manual' && <span className="text-xs text-orange-300">chưa tải được file gốc</span>}
         {s.tempo_ready
           ? <a className={btnSm} href={tempoAudioUrl(s.id)} download={s.tempo_file_name}>
               🎚 Bản tempo {s.tempo_factor.toFixed(2)}×
@@ -720,7 +723,7 @@ function SourceRow({ projectId, s, index, worker }:
           <option value="female">Giọng: Nữ</option>
           <option value="duet">Giọng: Song ca nam–nữ</option>
         </select>
-        <label className="flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-100"
+        {s.status !== 'ai_original' && <label className="flex items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-xs text-cyan-100"
           title={redoBpm
             ? `Tempo hiện tại đã đọc/lưu từ Suno Editor: ${redoBpm} BPM. Có thể sửa số này để làm lại.`
             : 'Chưa đọc được Tempo từ Suno Editor; số sẽ hiện sau khi Editor xác nhận BPM.'}>
@@ -730,7 +733,7 @@ function SourceRow({ projectId, s, index, worker }:
             value={redoBpm} disabled={active || one.isPending}
             placeholder="Chưa đọc"
             onChange={(e) => setRedoBpm(e.target.value)} />
-        </label>
+        </label>}
         {s.suno_created && !active && (
           <>
             <button className={btnSm} disabled={!worker || loginOpen || one.isPending}
@@ -749,7 +752,7 @@ function SourceRow({ projectId, s, index, worker }:
         {!s.suno_created && !active && (
           <>
             <button className={btnSm} disabled={!canSuno || one.isPending}
-              title={!ready(s) ? 'Cần file bài gốc + bản tempo đã xuất + lời trước' : ''}
+              title={!ready(s) ? (s.status === 'ai_original' ? 'Cần lời bài hát trước' : 'Cần file bài gốc + bản tempo đã xuất + lời trước') : ''}
               onClick={() => go({ fresh: true, editorBpm: redoBpm ? Number(redoBpm) : undefined,
                                   tempoOnly: false, authorizedLyrics: rejected || undefined },
                 `${rejected ? '⚠ Lần trước Suno báo lyrics bài này có bản quyền. Chỉ làm lại khi lyrics đã thay bằng nội dung bạn tự sáng tác hoặc được phép sử dụng.\n\n' : ''}Làm mới/làm lại cover «${name}»${redoBpm ? ` với Tempo ${redoBpm} BPM` : ' với Tempo mặc định theo thể loại'} trên Suno?\nSuno ra 2 bản, tốn khoảng ${CREDITS_PER_SONG} credit.`)}>

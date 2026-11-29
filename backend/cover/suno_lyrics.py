@@ -99,6 +99,10 @@ _LABEL_TAIL = re.compile(
     r"(?:\s*(?:\d+|[ivx]{1,4}(?!\w)|[x×]\s*\d+|\(\s*[x×]?\s*\d+\s*(?:lần)?\s*\)|"
     r"\d+\s*lần|lần\s*\d+|[:：.\-–—]))*\s*", re.I)
 _BRACKETED = re.compile(r"^\[\s*([^\]]*?)\s*\]\s*(.*)$")
+# Từ bổ nghĩa đứng TRƯỚC nhãn trong [ ] — «[Final Chorus]», «[Last Chorus]», «[Double Chorus]».
+# Chỉ áp cho dạng trong ngoặc vuông (không bao giờ là lời hát).
+_LABEL_MODIFIER = re.compile(r"^(?:(?:final|last|double|big|main|extended|short|repeat)\s+)+",
+                             re.I)
 _PARENS = re.compile(r"^[(\{]\s*([^)\}]*?)\s*[)\}]\s*(.*)$")
 
 
@@ -113,7 +117,7 @@ def _split_label(line: str) -> tuple[bool, str]:
     if _REPEAT_ONLY.match(s):                # dòng chỉ ghi «(x2)» / «2 lần» — không phải lời
         return True, ""
     m = _BRACKETED.match(s)                  # [Chorus] / [Verse 1: Ca sĩ] / [ĐK] lời…
-    if m and _LABEL_HEAD.match(m.group(1)):
+    if m and _LABEL_HEAD.match(_LABEL_MODIFIER.sub("", m.group(1))):
         return True, m.group(2)
     m = _PARENS.match(s)                     # (ĐK) lời… — trong ngoặc phải CHỈ là nhãn
     if m:

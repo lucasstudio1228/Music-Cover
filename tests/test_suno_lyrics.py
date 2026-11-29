@@ -20,6 +20,12 @@ class LabelTests(unittest.TestCase):
                       "Hook", "Post-Chorus", "[Verse 2: Mỹ Tâm]", "*Chorus*", "ĐK (x2)", "(x2)"):
             self.assertEqual(norm(f"A b\n{label}\nC d"), "A_b\n\nC_d", label)
 
+    def test_bracketed_label_with_modifier(self):
+        for label in ("[Final Chorus]", "[Last Chorus]", "[Double Chorus]", "[final  chorus 2]"):
+            self.assertEqual(norm(f"A b\n{label}\nC d"), "A_b\n\nC_d", label)
+        # Lời trong ngoặc vuông không phải nhãn thì vẫn giữ.
+        self.assertIn("anh", norm("[Em yêu anh]"))
+
     def test_label_prefix_keeps_lyric(self):
         self.assertEqual(norm("Câu đầu\nĐK: Đừng buồn em ơi"), "Câu_đầu\n\nĐừng_buồn_em_ơi")
         self.assertEqual(norm("[Chorus] Baby đừng đi"), "Baby_đừng_đi")

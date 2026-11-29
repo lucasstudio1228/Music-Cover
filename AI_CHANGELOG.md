@@ -1112,3 +1112,37 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Kiểm thử:** `unittest` 9 bộ (`test_ai_songwriter`, `test_cover_singles_batch`, `test_music_director`, `test_batch_create_guard`, `test_suno_lyrics`, `test_lyrics_web`, `test_audio_only_mode`, `test_suno_semi_manual`, `test_editor_auto_tempo`): 133 test — OK. `tsc -b` đạt. Quét chuỗi bí mật trong phần thay đổi (key OpenAI/Google/GitHub, private key, mật khẩu, email, file `.db`/`.env`/login/cookie/exe) → sạch. `AGENTS.md` giữ nguyên trên repo, không đẩy bản trên máy.
 - **Kết quả:** Như trên.
 - **Tồn đọng:** Backend đang chạy là code cũ (đã nạp lúc update) — cần tắt/mở lại tool (kiểm tra `/api/tasks/active` trước). 14 test cũ của `test_suno_cover` vẫn lỗi từ trước. `Cover Audio Tool` chưa có tính năng sáng tác ChatGPT.
+
+## 2026-11-29 15:30 +07:00 — Sửa lỗi thẻ «[Final Chorus]» làm hỏng cả lô bài ChatGPT + chuẩn hoá nút cho bài AI
+
+- **Yêu cầu:** "kiểm tra backend, yêu cầu Chạy end to end 3 sản phẩm âm nhạc đang lỗi, giám sát quy trình chạy automate và chuẩn hoá quy trình" (ảnh chụp bài «Quán Cà Phê Cũ» báo lỗi Director, nút «↻ Làm lại trên Suno» / «Chạy thử» bị khoá).
+- **Nguyên nhân:**
+  - ChatGPT viết thẻ `[Final Chorus]` (do chính hướng dẫn viết lời gợi ý). `_split_label` không nhận ra thẻ có chữ bổ nghĩa đứng trước, nên coi «final chorus» là lời hát. AI Music Director bỏ thẻ đi, nên lần nào cũng bị báo «lời không khớp 100%». Cả 5 bài của lô `6f2e446e…` (project 90–94) đều lỗi trước bước Create, **không tốn credit Suno**.
+  - Giao diện coi mọi bài đều cần file gốc + bản tempo, nên khoá nút làm lại của bài AI (bài AI không có 2 thứ này), và hiện «chưa tải được file gốc» / ô Tempo «Chưa đọc».
+- **File đã đổi:**
+  - `backend/cover/suno_lyrics.py`: thêm `_LABEL_MODIFIER`; thẻ trong `[ ]` có chữ bổ nghĩa (Final / Last / Double / Big / Main / Extended / Short / Repeat) đứng trước vẫn được nhận là nhãn.
+  - `backend/cover/ai_songwriter.py`:
+    - hướng dẫn viết lời chỉ cho phép 7 thẻ chuẩn;
+    - thêm `_canonical_tag`, và `_normalize_lyrics` tự đổi thẻ lạ về thẻ chuẩn (Final Chorus → Chorus, Verse 1 - Soft → Verse 1…) hoặc bỏ thẻ không nhận ra.
+  - `frontend/src/components/cover/SunoCoverPanel.tsx`: bài `ai_original` chỉ cần lời là bấm được «↻ Làm lại trên Suno» / «🧪 Chạy thử»; thay dòng «chưa tải được file gốc» bằng «🤖 bài mới — Suno tạo từ đầu»; ẩn ô Tempo Editor. Đã build lại `frontend/dist`.
+  - `tests/test_ai_songwriter.py` (+2 test) và `tests/test_suno_lyrics.py` (+1 test).
+  - Sao lưu trước khi sửa: `Trash/backup_truoc_sua_final_chorus_20261129/`.
+- **Trước:** Lô bài ChatGPT lỗi 100% khi lời có `[Final Chorus]`, và không bấm làm lại từng bài được.
+- **Sau:** Thẻ bị loại đúng trước khi so lời. Lời đã lưu của project 90/91/92 sau khi làm sạch không còn «final / chorus», và số từ khớp với bản Director trả về (291 / 360 / 282). Nút làm lại mở cho bài AI.
+- **Kiểm thử:**
+  - `unittest`: `test_ai_songwriter`, `test_suno_lyrics`, `test_music_director`, `test_lyrics_web` — 86 test, OK.
+  - `npm run build` thành công.
+- **Kết quả:** Sửa xong trong code. Backend đang chạy vẫn là code cũ; không có job nào đang chạy (`/api/tasks/active` rỗng).
+- **Tồn đọng:**
+  - Cần tắt/mở lại tool, sau đó «Tiếp tục lô» `6f2e446e…` để chạy lại 5 bài (lần này tốn credit Suno) và giám sát đến khi xong.
+  - Chưa đẩy lên GitHub: `update` có thể ghi đè các sửa này.
+  - `Cover Audio Tool` chưa cập nhật `suno_lyrics.py`.
+
+## 2026-11-29 16:58 +07:00 — Kết quả chạy lại lô bài ChatGPT sau khi sửa «[Final Chorus]»
+
+- **Yêu cầu:** Chạy end-to-end các bài lỗi và giám sát quy trình (tiếp nối mục 15:30).
+- **Thay đổi:** Không sửa code. Người dùng đã khởi động lại tool. «Tiếp tục lô» `6f2e446e…` được gọi khi `/api/tasks/active` đang rỗng.
+- **Kết quả (16:30 → 16:57):** 5/5 bài (project 90–94) xong. Mỗi bài chạy đủ các bước: AI Music Director → Suno Create (không Cover) → tải 2 bản WAV → master → AI căn lời. Mỗi bài có 2 bản `_master.wav` kèm `.srt`. Lô chỉ làm audio, nên không dựng video.
+- **Tồn đọng:**
+  - Chưa nghe thử chất lượng bài.
+  - Chưa đẩy các sửa lên GitHub.
