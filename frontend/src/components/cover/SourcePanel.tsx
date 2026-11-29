@@ -46,6 +46,7 @@ const STATUS: Record<SourceStatus, { label: string; cls: string }> = {
   skipped_no_lyrics: { label: '⏭ Bỏ qua · thiếu lời', cls: 'bg-gray-600/40 text-gray-300' },
   skipped_no_official: { label: '⏭ Bỏ qua · không có official', cls: 'bg-gray-600/40 text-gray-300' },
   excluded: { label: '🚫 Đã loại khỏi Mix Set', cls: 'bg-red-900/50 text-red-200' },
+  ai_original: { label: '🤖 Lời AI sáng tác', cls: 'bg-indigo-600/30 text-indigo-200' },
 };
 
 const QUALITY: Record<string, string> = {

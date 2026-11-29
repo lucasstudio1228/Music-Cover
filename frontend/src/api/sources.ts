@@ -5,7 +5,7 @@ import { api, API_BASE } from './client';
 
 export type SourceStatus =
   | 'queued' | 'running' | 'done' | 'lyrics_only' | 'login' | 'not_found' | 'failed' | 'stopped'
-  | 'manual' | 'skipped_no_lyrics' | 'skipped_no_official' | 'excluded';
+  | 'manual' | 'skipped_no_lyrics' | 'skipped_no_official' | 'excluded' | 'ai_original';
 
 export interface CoverIssue {
   code: string;

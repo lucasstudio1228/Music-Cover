@@ -437,7 +437,8 @@ def _auto_worker(project_id: int, audio_only: bool = False) -> None:
             _auto_wait_idle(project_id)
             retry_ids = []
             for source in source_rows:
-                if source.status in ("skipped_no_lyrics", "excluded", "manual"):
+                if source.status in ("skipped_no_lyrics", "excluded", "manual",
+                                     "ai_original"):
                     continue
                 file_ok = bool(source.file_path and Path(source.file_path).is_file())
                 tempo_ok = bool(source.tempo_file_path
@@ -458,7 +459,8 @@ def _auto_worker(project_id: int, audio_only: bool = False) -> None:
                     SourceSong.position, SourceSong.id)).all()
             unresolved = [source for source in source_rows
                           if source.status not in
-                          ("done", "manual", "skipped_no_lyrics", "excluded")]
+                          ("done", "manual", "skipped_no_lyrics", "excluded",
+                           "ai_original")]
             if unresolved:
                 names = "; ".join(
                     (source.title or source.query or f"Bài #{source.id}")

@@ -206,6 +206,44 @@ def _split_long(line: str) -> list[str]:
     return _split_long(best[1]) + _split_long(best[2])
 
 
+# ───────────────────────────── phát âm ch → tr ─────────────────────────────
+_VN_VOWELS = (
+    "aăâeêioôơuưy"
+    "áàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩị"
+    "óòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
+    "AĂÂEÊIOÔƠUƯY"
+    "ÁÀẢÃẠẮẰẲẴẶẤẦẨẪẬÉÈẺẼẸẾỀỂỄỆÍÌỈĨỊ"
+    "ÓÒỎÕỌỐỒỔỖỘỚỜỞỠỢÚÙỦŨỤỨỪỬỮỰÝỲỶỸỴ"
+)
+# Chỉ đổi phụ âm ĐẦU âm tiết tiếng Việt «ch-» → «tr-» (VD: chờ→trờ, chiều→triều,
+# chuyện→truyện, chích→trích); giữ nguyên âm cuối «-ch» (xa cách, thích, trách)
+# và từ tiếng Anh (change, child, check, cheap, cheat, chorus).
+_INITIAL_VN_CH_RE = re.compile(
+    rf"(?<![A-Za-zÀ-ỹ])(CH|Ch|cH|ch)(?!(?:[Ee][Aa]|[Ee][Ee]|[Oo][Oo]|[Oo][Uu]))"
+    rf"(?=[{_VN_VOWELS}]{{1,3}}(?:[Cc][Hh]|[Nn][Gg]|[Nn][Hh]|[CcMmNnPpTt])?(?![A-Za-zÀ-ỹ]))"
+)
+
+
+def replace_initial_ch_with_tr(text: str) -> str:
+    """Đổi phụ âm đầu «ch» thành «tr» trong các âm tiết tiếng Việt để Suno hát không bị ngọng."""
+    norm = unicodedata.normalize("NFC", text or "")
+
+    def _sub(match: re.Match) -> str:
+        prefix = match.group(1)
+        if prefix == "CH":
+            return "TR"
+        if prefix[0] == "C":
+            return "Tr"
+        return "tr"
+
+    return _INITIAL_VN_CH_RE.sub(_sub, norm)
+
+
+def has_unconverted_initial_ch(text: str) -> bool:
+    """True nếu chuỗi lời hát ngoài ``[...]`` vẫn còn âm tiết tiếng Việt bắt đầu bằng «ch-»."""
+    return bool(_INITIAL_VN_CH_RE.search(unicodedata.normalize("NFC", text or "")))
+
+
 # ───────────────────────────── chính ─────────────────────────────
 def normalize_for_suno(raw: str) -> str:
     """Lời thô → lời chuẩn cho ô Lyrics của Suno (văn bản thuần)."""
@@ -241,7 +279,7 @@ def normalize_for_suno(raw: str) -> str:
                 stanzas.append("")
             stanzas.extend(chunk)
         out = stanzas
-    return "\n".join(line.replace(" ", "_") for line in out)
+    return "\n".join(replace_initial_ch_with_tr(line).replace(" ", "_") for line in out)
 
 
 def prepare_lyrics_for_suno_box(raw: str) -> str:

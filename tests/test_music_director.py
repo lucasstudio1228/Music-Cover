@@ -153,7 +153,8 @@ class FormattingAndPreservationTests(unittest.TestCase):
         processed = postprocess_structured_lyrics(raw_ai, underscore=True)
         self.assertIn("[Intro - Warm Atmospheric Piano]", processed)
         self.assertIn("[Verse 1 - Intimate Emotional Vocal]\nĐêm_nay_ngoài_phố_mưa_rơi_nhẹ_nhàng", processed)
-        self.assertIn("Lòng_anh_chợt_nhớ_ánh_mắt_em_cười_(em_ơi)", processed)
+        self.assertIn("Lòng_anh_trợt_nhớ_ánh_mắt_em_cười_(em_ơi)", processed)
+        self.assertIn("Dẫu_mai_xa_cách_vẫn_thương_trọn_đời", processed)
         self.assertIn("[Chorus - Powerful Soulful Vocal, Full Arrangement]", processed)
 
         for line in processed.splitlines():
@@ -197,6 +198,49 @@ class FormattingAndPreservationTests(unittest.TestCase):
         )
         boxed = prepare_lyrics_for_suno_box(structured)
         self.assertEqual(boxed, structured)
+
+    def test_validator_rejects_unconverted_initial_ch_and_postprocessor_converts_cleanly(self):
+        unconverted = (
+            "[Chorus - Powerful Soulful Vocal]\n"
+            "Đêm_nay_ngoài_phố_mưa_rơi_nhẹ_nhàng\n"
+            "Lòng_anh_chợt_nhớ_ánh_mắt_em_cười_(em_ơi)\n\n"
+            "[Outro - Gentle Fade]\n"
+            "Người_ơi_xin_giữ_lấy_những_phút_giây\n"
+            "Dẫu_mai_xa_cách_vẫn_thương_trọn_đời"
+        )
+        pkg_bad = json.loads(
+            _make_valid_ai_json(
+                structured_lyrics=unconverted,
+                style="Pop Ballad, 72 BPM, warm piano, expressive vocals, sung in Vietnamese",
+            )
+        )
+        ok_bad, errs_bad, _ = validate_director_package(
+            pkg_bad,
+            original_lyrics=SAMPLE_VN_LYRICS,
+            requested_genre="Pop Ballad",
+            selected_solo_instruments=[],
+        )
+        self.assertFalse(ok_bad)
+        self.assertTrue(any("ch-" in e for e in errs_bad), errs_bad)
+
+        # Sau hậu xử lý: 'chợt' -> 'trợt', 'xa_cách' giữ nguyên '-ch', '[Chorus - ...]' giữ nguyên 'Ch'
+        fixed = postprocess_structured_lyrics(unconverted, underscore=True)
+        self.assertIn("[Chorus - Powerful Soulful Vocal]", fixed)
+        self.assertIn("Lòng_anh_trợt_nhớ_ánh_mắt_em_cười_(em_ơi)", fixed)
+        self.assertIn("Dẫu_mai_xa_cách_vẫn_thương_trọn_đời", fixed)
+        pkg_ok = json.loads(
+            _make_valid_ai_json(
+                structured_lyrics=fixed,
+                style="Pop Ballad, 72 BPM, warm piano, expressive vocals, sung in Vietnamese",
+            )
+        )
+        ok_good, errs_good, _ = validate_director_package(
+            pkg_ok,
+            original_lyrics=SAMPLE_VN_LYRICS,
+            requested_genre="Pop Ballad",
+            selected_solo_instruments=[],
+        )
+        self.assertTrue(ok_good, errs_good)
 
 
 class SoloInstrumentRulesTests(unittest.TestCase):
@@ -671,25 +715,26 @@ class BatchQueueAndDriverIntegrationTests(unittest.TestCase):
                 self.assertEqual(len(api_calls), 2)
                 self.assertEqual(len(prepared_records), 2)
 
-                # Bài 1: có Trumpet Solo trong Lyrics + Style, Exclude Styles KHÔNG chặn solo
+                # Bài 1: có Trumpet Solo trong Lyrics + Style, Exclude Styles KHÔNG chặn solo, Chiều -> Triều
                 rec1 = prepared_records[0]
                 self.assertIn("[Trumpet Solo - 8 Bars, Muted Late-Night Jazz Phrasing]", rec1["lyrics"])
-                self.assertIn("Chiều_thu_mưa_bay_ngoài_hiên_vắng", rec1["lyrics"])
+                self.assertIn("Triều_thu_mưa_bay_ngoài_hiên_vắng", rec1["lyrics"])
                 self.assertIn("trumpet solo", rec1["styles"].casefold())
                 self.assertNotIn("no instrumental solo", rec1["styles"].casefold())
                 self.assertNotIn("solo", rec1["exclusions"].casefold())
                 self.assertEqual(rec1["sliders"]["weirdness"], 38)
                 self.assertEqual(rec1["sliders"]["style_influence"], 86)
 
-                # Bài 2: không bị rò rỉ Trumpet từ bài 1, không có solo trong Lyrics hay Style
+                # Bài 2: không bị rò rỉ Trumpet từ bài 1, không có solo, bước chân -> bước trân
                 rec2 = prepared_records[1]
                 self.assertNotIn("Trumpet", rec2["lyrics"])
                 self.assertNotIn("Solo", rec2["lyrics"])
+                self.assertIn("Đường_khuya_sương_lạnh_bước_trân_buồn", rec2["lyrics"])
                 self.assertNotIn("solo", rec2["styles"].casefold())
                 self.assertEqual(rec2["sliders"]["weirdness"], 20)
                 self.assertEqual(rec2["sliders"]["style_influence"], 90)
 
-                # Kiểm tra DB: lyrics_text gốc VẪN SẠCH 100% (không chứa '_' hay '[...]')
+                # Kiểm tra DB: lyrics_text gốc VẪN SẠCH 100% (giữ nguyên «Chiều» / «chân», không chứa '_' hay '[...]')
                 with Session(eng) as s:
                     db1 = s.get(SourceSong, sid1)
                     db2 = s.get(SourceSong, sid2)

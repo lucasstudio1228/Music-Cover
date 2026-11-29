@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { newApi } from './storage';
 import type {
+  AiSongsCreate,
   BatchCreate,
   BatchRun,
   BatchStyleOption,
@@ -108,6 +109,33 @@ export function useCreateMixSet() {
       body.append('audio_only', String(data.audio_only ?? false));
       // Track lẻ: mỗi dòng một project riêng (ảnh bìa + video khác nhau).
       return (await api.post<BatchRun>(single ? '/api/projects/singles' : '/api/projects/mixset', body, {
+        timeout: 600_000,
+      })).data;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
+  });
+}
+
+/** «🤖 Sáng tác bài mới bằng ChatGPT»: ChatGPT lên ý tưởng + tên bài ngay (vài
+ *  giây), rồi viết lời theo luật vần → Suno tạo bài mới → master → video như Track lẻ. */
+export function useCreateAiSongs() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: AiSongsCreate) => {
+      const body = new FormData();
+      body.append('theme', data.theme);
+      body.append('count', String(data.count));
+      body.append('music_style', data.music_style);
+      body.append('music_line', data.music_line ?? '');
+      if (data.channel_id != null) body.append('channel_id', String(data.channel_id));
+      body.append('video_style', data.video_style ?? 'channel');
+      body.append('creative_instrument', String(data.creative_instrument ?? true));
+      body.append('intro_mode', data.intro_mode ?? 'thumbnail');
+      body.append('cast_mode', data.cast_mode ?? 'character_pet');
+      body.append('footage_scene_mode', data.footage_scene_mode ?? 'auto');
+      body.append('audio_only', String(data.audio_only ?? false));
+      body.append('auto_run', String(data.auto_run ?? true));
+      return (await api.post<BatchRun>('/api/projects/ai-songs', body, {
         timeout: 600_000,
       })).data;
     },

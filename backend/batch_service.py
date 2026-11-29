@@ -566,6 +566,8 @@ def _cover_chain(batch_key: str, project_id: int, source_ids: list[int],
             raise RuntimeError(f"Chưa hoàn tất: {detail}.")
         return
 
+    # Bài mới ChatGPT sáng tác: viết lời (nếu chưa có), không tải bài gốc/tempo.
+    ai_mode = _ensure_ai_lyrics(project_id, say)
     with Session(engine) as session:
         sources = [session.get(SourceSong, sid) for sid in source_ids]
         need_cover: set[int] = set()
@@ -579,12 +581,12 @@ def _cover_chain(batch_key: str, project_id: int, source_ids: list[int],
         nct_ids = [s.id for s in sources if s and s.id in need_cover and
                    (not s.file_path or not Path(s.file_path).is_file()
                     or not (s.lyrics_text or "").strip())]
-    if nct_ids:
+    if nct_ids and not ai_mode:
         nct_jobs.submit(nct_ids)
         if not _wait_cover_worker(batch_key, nct_jobs.status, ev, 4 * 3600,
                                   "Đang tải bài gốc", prefix):
             raise RuntimeError("Dừng/hết giờ khi tải bài gốc.")
-    if need_cover:
+    if need_cover and not ai_mode:
         with Session(engine) as session:
             project = session.get(Project, project_id)
             sources = [session.get(SourceSong, sid) for sid in source_ids]
@@ -1020,13 +1022,15 @@ def _run_cover_mixset(batch_key: str, project_id: int,
 _COVER_KINDS = ("cover_mixset", "cover_singles")
 _INACTIVE_SOURCE = ("skipped_no_lyrics", "excluded")
 _UNTRIED_SOURCE = ("queued", "running", "stopped")
+AI_SOURCE = "ai_original"     # bài mới ChatGPT sáng tác (không có bài gốc)
+AI_MUSIC_SOURCE = "ai_lyrics"  # Project.music_source của kiểu sáng tác ChatGPT
 
 
 def _is_missing_lyrics(s: SourceSong) -> bool:
     """Bài ĐÃ chạy tải nhạc gốc nhưng không có lời (chờ dán tay / bỏ qua).
     Bài còn đang xếp hàng chưa tải (queued/running/stopped) KHÔNG phải bài thiếu lời."""
     return (
-        s.status not in (*_INACTIVE_SOURCE, *_UNTRIED_SOURCE)
+        s.status not in (*_INACTIVE_SOURCE, *_UNTRIED_SOURCE, AI_SOURCE)
         and not (s.lyrics_text or "").strip()
     )
 
@@ -1157,6 +1161,212 @@ def create_cover_singles(song_lines: list[str], music_style: str,
     _threads[batch_key] = t
     t.start()
     return get_batch(batch_key)
+
+
+def _ai_api_config():
+    from backend.core_bridge import get_api_config_from_db
+    from backend.database import DB_PATH
+    return get_api_config_from_db(str(getattr(engine.url, "database", None) or DB_PATH))
+
+
+def _ai_concept_text(concept: dict) -> str:
+    parts = [concept.get("concept") or ""]
+    if concept.get("mood"):
+        parts.append(f"Cảm xúc: {concept['mood']}.")
+    if concept.get("pov"):
+        parts.append(f"Ngôi kể: {concept['pov']}.")
+    return " ".join(p.strip() for p in parts if p and p.strip())[:1500]
+
+
+def _ensure_ai_lyrics(project_id: int, say=None) -> bool:
+    """Project kiểu «Sáng tác bằng ChatGPT» → viết lời nếu bài chưa có lời.
+    Trả True nếu là project AI (dù đã có lời sẵn), False với project cover thường.
+    Lỗi thiếu API key → _StopAll (bài nào cũng sẽ lỗi như nhau)."""
+    from backend.cover import ai_songwriter
+    with Session(engine) as session:
+        project = session.get(Project, project_id)
+        if not project or getattr(project, "music_source", "") != AI_MUSIC_SOURCE:
+            return False
+        src = session.exec(select(SourceSong).where(
+            SourceSong.project_id == project_id).order_by(
+            SourceSong.position, SourceSong.id)).first()
+        if src is None:
+            raise RuntimeError("Project sáng tác AI không có bài nào.")
+        if (src.lyrics_text or "").strip():
+            return True
+        concept = {"title": src.title or project.name,
+                   "concept": project.description or project.video_idea or "",
+                   "vocal_gender": src.vocal_gender or ""}
+        music_style, music_line = project.music_style or "", project.music_line or ""
+        avoid = []
+        if project.batch_id:
+            avoid = [p.name for p in session.exec(select(Project).where(
+                Project.batch_id == project.batch_id,
+                Project.id != project_id)).all() if p.name]
+        has_outputs = session.exec(select(CoverSong).where(
+            CoverSong.source_id == src.id)).first() is not None
+        sid = src.id
+    if say:
+        say(f"ChatGPT đang sáng tác lời «{concept['title']}»…")
+    try:
+        song = ai_songwriter.write_song(
+            concept, music_style=music_style, music_line=music_line,
+            api_config=_ai_api_config(), avoid_titles=avoid, log=say)
+    except ai_songwriter.SongwriterError as exc:
+        if "API key" in str(exc):
+            raise _StopAll(str(exc)) from exc
+        raise RuntimeError(str(exc)) from exc
+    with Session(engine) as session:
+        project = session.get(Project, project_id)
+        src = session.get(SourceSong, sid)
+        src.lyrics_text = song["lyrics"]
+        src.lyrics_suno_text = ""
+        src.suno_style_signature = ""
+        if song.get("vocal_gender") and not src.vocal_gender:
+            src.vocal_gender = song["vocal_gender"]
+        if not has_outputs and song.get("title"):
+            # Chưa có file nào → đổi tên theo tên bài ChatGPT chốt sau khi sửa.
+            src.title = src.query = song["title"]
+            if project and getattr(project, "kind", "") == "single":
+                project.name = song["title"]
+                session.add(project)
+        src.error = None
+        session.add(src)
+        session.commit()
+    notes = song.get("notes") or {}
+    if say and notes.get("rhyme_scheme"):
+        say(f"Lời «{song['title']}» xong — vần {notes['rhyme_scheme']}"
+            + (f", hook: {notes['hook']}" if notes.get("hook") else "") + ".")
+    return True
+
+
+def create_ai_songs(count: int, theme: str, music_style: str, video_style: str, *,
+                    music_line: str = "", channel_id: Optional[int] = None,
+                    intro_mode: str = "thumbnail", cast_mode: str = "character_pet",
+                    footage_scene_mode: str = "auto",
+                    creative_instrument: bool = True, audio_only: bool = False,
+                    auto_run: bool = True) -> dict:
+    """«Sáng tác bằng ChatGPT»: 1 chủ đề → N bài MỚI, mỗi bài 1 project Track lẻ.
+    ChatGPT lên ý tưởng + tên bài ngay khi tạo; lời viết theo luật vần/cấu trúc;
+    AI Music Director dựng Styles/thông số; Suno Create từ đầu (không Cover); sau
+    đó tải → master → (căn lời) → video/nháp YouTube như Track lẻ."""
+    from backend.cover import ai_songwriter
+    from backend.cover.style_prompt import NO_CREATIVE_INSTRUMENT
+    from backend.video import channel_looks, config as vconfig
+    from backend.video.service import _lookup_channel_by_id
+
+    music_style = (music_style or "").strip()
+    music_line = (music_line or "").strip()
+    theme = " ".join((theme or "").split())
+    count = int(count or 0)
+    if not music_style:
+        raise RuntimeError("Thiếu thể loại nhạc.")
+    if not theme:
+        raise RuntimeError("Hãy nhập chủ đề / ý tưởng cho bài hát.")
+    if not 1 <= count <= ai_songwriter.MAX_COUNT:
+        raise RuntimeError(f"Số bài phải từ 1 đến {ai_songwriter.MAX_COUNT}.")
+    if _active_batch_key():
+        raise RuntimeError("Đang có một Mix Set/lô sản xuất chạy — đợi xong hoặc huỷ trước.")
+    chosen = _lookup_channel_by_id(channel_id) if channel_id else None
+    if channel_id and not chosen:
+        raise RuntimeError("Kênh YouTube đã chọn không còn trong Cài đặt.")
+    channel_id = chosen["id"] if chosen else None
+    try:
+        concepts = ai_songwriter.plan_concepts(
+            count, theme, music_style=music_style, music_line=music_line,
+            api_config=_ai_api_config())
+    except ai_songwriter.SongwriterError as exc:
+        raise RuntimeError(str(exc)) from exc
+    styles_cycle: list[str] = []
+    if (video_style or "").strip().lower() in ("", "channel"):
+        m = channel_looks.mapping_for("", music_style, channel_id=channel_id,
+                                      music_line=music_line)
+        if m:
+            recent = channel_looks.recent_channel_styles(m)
+            styles_cycle = [channel_looks.style_for_channel(m, recent, offset=i)
+                            for i in range(len(concepts))]
+    style_key = (styles_cycle[0] if styles_cycle else channel_looks.resolve_video_style(
+        video_style, "", music_style, channel_id=channel_id, music_line=music_line))
+    intro_mode = vconfig.normalize_intro_mode(intro_mode)
+    cast_mode = vconfig.normalize_cast_mode(cast_mode)
+    footage_scene_mode = (footage_scene_mode if footage_scene_mode in
+                          ("auto", "character_screen", "screen_only") else "auto")
+    batch_key = uuid.uuid4().hex
+    params = {
+        "kind": "cover_singles", "ai_lyrics": True, "song_count": len(concepts),
+        "music_style": music_style, "music_line": music_line,
+        "video_style": ("channel:" + ",".join(dict.fromkeys(styles_cycle))
+                        if styles_cycle else style_key),
+        "theme": theme, "channel_id": channel_id,
+        "intro_mode": intro_mode, "cast_mode": cast_mode,
+        "footage_scene_mode": footage_scene_mode,
+        "creative_instrument": bool(creative_instrument),
+        "audio_only": bool(audio_only), "auto_run": bool(auto_run),
+    }
+    instrument = "" if creative_instrument else NO_CREATIVE_INSTRUMENT
+    with Session(engine) as session:
+        first_id = None
+        for i, c in enumerate(concepts):
+            idea = _ai_concept_text(c)
+            project = Project(
+                name=c["title"], description=idea, video_idea=f"{theme}. {idea}"[:2000],
+                video_style=styles_cycle[i] if styles_cycle else style_key,
+                instrument="", music_style=music_style, music_line=music_line,
+                channel_id=channel_id, intro_mode=intro_mode, cast_mode=cast_mode,
+                footage_scene_mode=footage_scene_mode,
+                creative_instrument=bool(creative_instrument),
+                music_source=AI_MUSIC_SOURCE, auto_video=not audio_only,
+                auto_upload=not audio_only, batch_id=batch_key, kind="single")
+            session.add(project)
+            session.flush()
+            first_id = first_id or project.id
+            session.add(SourceSong(
+                project_id=project.id, position=1, query=c["title"], title=c["title"],
+                artist="", status=AI_SOURCE, vocal_gender=c.get("vocal_gender") or "",
+                featured_instrument=instrument))
+        run = BatchRun(
+            batch_key=batch_key, total=len(concepts), status="running",
+            current_index=0, current_project_id=first_id,
+            params_json=json.dumps(params, ensure_ascii=False),
+            message=f"ChatGPT đã lên {len(concepts)} ý tưởng bài mới — bắt đầu viết lời.")
+        session.add(run)
+        session.commit()
+
+    _cancel_flags[batch_key] = threading.Event()
+    target = _run_cover_singles if auto_run else _write_ai_lyrics_only
+    t = threading.Thread(target=target, args=(batch_key,),
+                         name=f"aisongs-{batch_key[:8]}", daemon=True)
+    _threads[batch_key] = t
+    t.start()
+    return get_batch(batch_key)
+
+
+def _write_ai_lyrics_only(batch_key: str) -> None:
+    """«Chỉ tạo, tôi tự chạy»: ChatGPT viết lời cho mọi bài rồi dừng — không
+    chạy Suno. Người dùng tự bấm Suno ở tab ② hoặc «🎧 Chạy tự động»."""
+    ev = _cancel_flags.get(batch_key) or threading.Event()
+    with Session(engine) as session:
+        plan = [(p.id, p.name) for p in session.exec(select(Project).where(
+            Project.batch_id == batch_key, Project.deleted_at == None)  # noqa: E711
+            .order_by(Project.id)).all()]
+    total, done, errors = len(plan), 0, []
+    for idx, (pid, name) in enumerate(plan):
+        if ev.is_set():
+            return _finish(batch_key, "cancelled", f"Đã huỷ ở bài {idx + 1}/{total}.")
+        prefix = f"Bài {idx + 1}/{total} «{name}»: "
+        try:
+            _ensure_ai_lyrics(pid, lambda m, p=prefix: _mixset_message(batch_key, p + m))
+            done += 1
+            _mixset_message(batch_key, prefix + "đã có lời.", completed=done,
+                            current_index=idx, current_project_id=pid)
+        except _StopAll as exc:
+            return _finish(batch_key, "blocked", f"{prefix}{exc}")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"«{name}»: {exc}")
+    msg = f"ChatGPT đã viết lời {done}/{total} bài — chưa chạy Suno (bạn tự bấm)."
+    if errors:
+        msg += " Lỗi: " + "; ".join(errors[:3])[:400]
+    _finish(batch_key, "completed" if not errors else "blocked", msg)
 
 
 def _run_cover_singles(batch_key: str) -> None:

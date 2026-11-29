@@ -740,6 +740,9 @@ def _process(sid: int, page, dry: bool, reopen_page=None, ensure_page_fn=None):
         if src is None:
             return page
         project = s.get(Project, src.project_id)
+        # 2026-11-29: bài MỚI do ChatGPT sáng tác — không có bài gốc/tempo,
+        # Suno Create từ đầu (không Editor/Cover).
+        original_mode = bool(project and getattr(project, "music_source", "") == "ai_lyrics")
         cover_settings = s.exec(select(CoverSettings).where(
             CoverSettings.project_id == src.project_id)).first()
         # Lớp bảo vệ dữ liệu: nguồn web hoặc cache bước 6 cũ có thể còn dòng
@@ -872,16 +875,18 @@ def _process(sid: int, page, dry: bool, reopen_page=None, ensure_page_fn=None):
             # Chặn ngay tại worker trước khi gọi AI hay mở form Suno nếu thiếu lời / file gốc / tempo.
             if not lyrics.strip():
                 raise _NeedInput("Bài chưa có lời — dán lời ở tab ① trước.")
-            if original is None or not original.exists():
+            if original_mode:
+                pass  # bài mới: không cần file gốc / tempo / dò lại lời từ audio
+            elif original is None or not original.exists():
                 raise _NeedInput("Chưa có file bài gốc — tải ở tab ① (hoặc nhập file bài gốc) "
                                  "rồi bấm «↻ Làm lại trên Suno».")
-            if adjusted is None or not adjusted.exists():
+            elif adjusted is None or not adjusted.exists():
                 raise _NeedInput("Chưa xuất file đã chỉnh tempo — vào tab ① chọn tốc độ "
                                  "và bấm «Xuất file chỉnh tempo» trước.")
             # Nếu lời lấy từ NCT/mạng chỉ viết 1 lượt (thiếu đoạn lặp lại sau nhạc
             # dạo giữa như nhiều bài Bolero/Ballad dài 4–5 phút), tự đối chiếu với
             # audio bài gốc để khôi phục đủ các câu hát lặp trước khi phân tích AI.
-            if not dry and original.is_file():
+            if not dry and not original_mode and original.is_file():
                 from .align import expand_source_lyrics_from_audio
                 expanded_raw = expand_source_lyrics_from_audio(
                     original, lyrics, log=log)
@@ -980,7 +985,8 @@ def _process(sid: int, page, dry: bool, reopen_page=None, ensure_page_fn=None):
                     creative_instrument=project_creative_instrument,
                     music_line=project_music_line,
                     lyrics_lang=lyrics_lang,
-                    underscore_formatting=True,
+                    # Bài mới tự sáng tác: giữ lời tự nhiên, không đổi sang «_».
+                    underscore_formatting=not original_mode,
                     api_config=api_config,
                     log=log,
                 )
@@ -1017,10 +1023,13 @@ def _process(sid: int, page, dry: bool, reopen_page=None, ensure_page_fn=None):
             # Chế độ Auto (người dùng không nhập tay editor_bpm): tự căn Tempo trong
             # Suno Song Editor sao cho tổng thời lượng trên timeline khớp 100% độ dài bài gốc.
             target_duration_sec: float | None = None
-            if custom_editor_bpm <= 0 and not semi:
+            if custom_editor_bpm <= 0 and not semi and not original_mode:
                 target_duration_sec = audio_duration_seconds(original)
             drv = _acquire_driver()
-            if semi:
+            if original_mode:
+                log("workflow BÀI MỚI (lời ChatGPT): Suno Create từ đầu — điền Styles, "
+                    "Tên bài, Lyrics và thông số AI, rồi tự bấm Create.")
+            elif semi:
                 log("workflow BÁN THỦ CÔNG: tool upload + mở Song Editor + điền sẵn "
                     "Add Lyrics ([...] + «_») & Styles AI → BẠN chỉnh Tempo "
                     f"(gợi ý {editor_bpm}) + Save as New Song → tool tự Remix → Cover, "
@@ -1033,54 +1042,60 @@ def _process(sid: int, page, dry: bool, reopen_page=None, ensure_page_fn=None):
                 log(f"workflow Song Editor: đặt Tempo = {editor_bpm}, điền Add Lyrics ([...] + «_») "
                     "& đồng bộ Styles AI, Save as New Song, rồi Remix → Cover.")
             log("tiếp tục bước 7: dùng structured lyrics của AI Music Director để điền form Cover.")
-            def remember_editor(saved_id: str) -> None:
-                _mark([sid], "running", None, suno_editor_song_id=saved_id)
-                log(f"đã lưu trạng thái Editor song {saved_id} để lần lỗi sau "
-                    "không upload lại.")
-            prep_kwargs: dict = {
-                "editor_bpm": editor_bpm,
-                "editor_song_id": editor_song_id,
-                "styles": styles,
-                "on_editor_saved": remember_editor,
-            }
-            try:
-                sig_params = inspect.signature(drv.prepare_cover).parameters
-                accepts_var_kw = any(
-                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
-                )
-            except (TypeError, ValueError):
-                sig_params, accepts_var_kw = {}, True
-            optional_items: list[tuple[str, object]] = [
-                ("exclusions", dynamic_exclusions),
-                ("sliders", dynamic_sliders),
-                ("max_mode", dynamic_max_mode),
-                ("target_duration_sec", target_duration_sec),
-            ]
-            if semi:
-                optional_items.extend([
-                    ("manual_editor", True),
-                    ("alert", _beep_human(on_human, drv)),
-                    ("manual_wait_sec", MANUAL_WAIT_SEC),
-                ])
-            for opt_name, opt_val in optional_items:
-                if opt_val is not None and (accepts_var_kw or opt_name in sig_params):
-                    prep_kwargs[opt_name] = opt_val
-            drv.prepare_cover(adjusted, title, lyrics, gender,
-                              int(vconfig.SUNO.credits_per_create),
-                              **prep_kwargs)
-            # CoverDriver chỉ gán thuộc tính này sau khi đã đọc lại chính
-            # control Tempo của Suno Editor và xác nhận đúng. Driver tương thích
-            # cũ/test không có thuộc tính thì dùng BPM đã yêu cầu.
-            actual_editor_bpm = int(getattr(drv, "last_editor_tempo", editor_bpm))
-            _mark([sid], "running", None, suno_editor_bpm=actual_editor_bpm)
-            log(f"đã đọc và lưu Tempo hiện tại từ Suno Editor: "
-                f"{actual_editor_bpm} BPM.")
+            if original_mode:
+                drv.prepare_original(
+                    title, lyrics, gender, int(vconfig.SUNO.credits_per_create),
+                    styles=styles, exclusions=dynamic_exclusions,
+                    sliders=dynamic_sliders, max_mode=dynamic_max_mode)
+            else:
+                def remember_editor(saved_id: str) -> None:
+                    _mark([sid], "running", None, suno_editor_song_id=saved_id)
+                    log(f"đã lưu trạng thái Editor song {saved_id} để lần lỗi sau "
+                        "không upload lại.")
+                prep_kwargs: dict = {
+                    "editor_bpm": editor_bpm,
+                    "editor_song_id": editor_song_id,
+                    "styles": styles,
+                    "on_editor_saved": remember_editor,
+                }
+                try:
+                    sig_params = inspect.signature(drv.prepare_cover).parameters
+                    accepts_var_kw = any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+                    )
+                except (TypeError, ValueError):
+                    sig_params, accepts_var_kw = {}, True
+                optional_items: list[tuple[str, object]] = [
+                    ("exclusions", dynamic_exclusions),
+                    ("sliders", dynamic_sliders),
+                    ("max_mode", dynamic_max_mode),
+                    ("target_duration_sec", target_duration_sec),
+                ]
+                if semi:
+                    optional_items.extend([
+                        ("manual_editor", True),
+                        ("alert", _beep_human(on_human, drv)),
+                        ("manual_wait_sec", MANUAL_WAIT_SEC),
+                    ])
+                for opt_name, opt_val in optional_items:
+                    if opt_val is not None and (accepts_var_kw or opt_name in sig_params):
+                        prep_kwargs[opt_name] = opt_val
+                drv.prepare_cover(adjusted, title, lyrics, gender,
+                                  int(vconfig.SUNO.credits_per_create),
+                                  **prep_kwargs)
+                # CoverDriver chỉ gán thuộc tính này sau khi đã đọc lại chính
+                # control Tempo của Suno Editor và xác nhận đúng. Driver tương thích
+                # cũ/test không có thuộc tính thì dùng BPM đã yêu cầu.
+                actual_editor_bpm = int(getattr(drv, "last_editor_tempo", editor_bpm))
+                _mark([sid], "running", None, suno_editor_bpm=actual_editor_bpm)
+                log(f"đã đọc và lưu Tempo hiện tại từ Suno Editor: "
+                    f"{actual_editor_bpm} BPM.")
             _checkpoint()
             record_login("logged_in")
             _set_human("")
             if dry:
                 shot = drv.save_debug("dryrun") or ""
-                _mark([sid], "tested", "🧪 Chạy thử xong: form Cover đã điền đủ, tool "
+                _mark([sid], "tested", "🧪 Chạy thử xong: form Suno đã điền đủ, tool "
                       "KHÔNG bấm Create." + (f" Ảnh chụp: {shot}" if shot else ""))
                 log("🧪 chạy thử xong — form đã điền đủ, không bấm Create.")
                 return page

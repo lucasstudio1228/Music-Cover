@@ -2,6 +2,44 @@
 
 File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác tiếp tục sửa tool. Mục mới được nối ở đầu phần nhật ký, không chứa khóa API hay dữ liệu đăng nhập.
 
+## 2026-11-27 10:48 +07:00 — Nâng cấp toàn diện Search Engine tìm lời bài hát đa nguồn, bộ lọc chuyên biệt từng website & AI Agent Lyrics Judge
+
+- **Yêu cầu:** Lọc sạch tất cả lời bài hát trên các website, nâng cao chất lượng công cụ tìm kiếm và bắt buộc sử dụng API AI Agent để phân tích/tuyển chọn (khắc phục triệt để lỗi bài *Tình nồng – Tô Chấn Phong* lấy ra mớ chữ linh tinh trong khi trên `https://nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq` có lời hoàn chỉnh, chính xác).
+- **Nguyên nhân:**
+  1. `_JS_GOOGLE_PANEL` cũ leo ngược 7 thẻ `parentElement` từ chữ `"Lời bài hát"`, lấy nhầm nguyên khối **Google AI Overview + danh sách kết quả tìm kiếm + thẻ YouTube** (`[Kết thúc phần được đánh dấu]`, `Xem lời bài hát trên NHAC.VN`, `2,6 N lượt xem...`) rồi trả về ngay với nhãn `provider` mà không mở `nhac.vn` và không qua AI kiểm định.
+  2. Lời hỏng bảng mã / mất nguyên âm trên NhacCuaTui (như bài `#185` *Trái tim lầm lỡ*: `Bi ht: Tri Tim Lm L / Chiu v lnh cn gi`) được nhận thẳng không qua kiểm định chất lượng.
+  3. Khi tải audio dự phòng từ YouTube, `info["artist"]` bị ghi thành tên kênh đăng (`manhhakien`, `Chợ Gạo Official`, `Tùng Hoàng Guitar`) làm hỏng truy vấn tìm lời.
+  4. Chưa tra cứu trực tiếp các cổng lời nhạc Việt lớn (`nhac.vn`, `hopamviet.vn`, `hopamchuan.com`), chưa tách riêng tab tiếng Việt `#lyric-version-0` trên `hopamviet.vn` (dễ lẫn tiếng Hoa/Nhật), chưa lọc chữ nút `Xem hết` dính cuối dòng trên `nhac.vn`, và chưa có bước **AI Agent phân tích chéo toàn bộ các nguồn** ở cuối pipeline.
+- **File đã đổi:**
+  - Tool chính (`d:\Tools\Cover nhạc`): `backend/cover/lyrics_web.py`, `backend/cover/nct_jobs.py`, `tests/test_lyrics_web.py`, `AI_CHANGELOG.md`.
+  - Bản `Cover Audio Tool` (`d:\Tools\Cover nhạc\Cover Audio Tool`): `backend/cover/lyrics_web.py`, `backend/cover/nct_jobs.py`, `tests/test_lyrics_web.py`.
+- **Trước → Sau:**
+  - **Đa kênh tìm kiếm (Direct Portals + Multi-Engine Search):** Bổ sung `portal_search_links()` tra cứu trực tiếp tốc độ cao trên `nhac.vn`, `hopamviet.vn`, `hopamchuan.com` (ưu tiên khớp chính xác slug `<tên-bài>-<ca-sĩ>` như `nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq`, tự loại liên khúc và bài khác tên), kết hợp LRCLIB, Zing MP3, Google Search, Bing Search và DuckDuckGo HTML (`duckduckgo_search` + giải mã `uddg=`) với truy vấn tối ưu tiếng Việt (`"<tên bài> <ca sĩ> lời bài hát"`).
+  - **Bộ lọc chuyên biệt & kiểm định chất lượng (`extract_html_lyrics`, `assess_lyrics_quality`, `is_corrupted_or_garbage_lyrics`):**
+    - Khóa chặt `_JS_GOOGLE_PANEL` chỉ đọc đúng thẻ `[data-lyricid]` / `jsname="U8S5sf"` chính chủ, chặn hoàn toàn Google AI Overview & trang kết quả tìm kiếm.
+    - Trích xuất riêng `.content_lyrics` của `nhac.vn` (bỏ `Xem hết`), `#lyric-version-0` của `hopamviet.vn` (chỉ lấy tab tiếng Việt, bỏ hợp âm `.chord` và chữ Hoa/Nhật), `#song-lyric` của `hopamchuan.com`, `.card-body` của `loicakhuc.com` và loại bỏ sidebar `.panel-lyrics` của `tkaraoke.com`.
+    - Chặn tự động lời bị mất nguyên âm / lỗi bảng mã trên NhacCuaTui để tự chuyển sang tìm & lọc trên web; dùng `_clean_lyrics_lookup_meta()` giữ nguyên `(tên bài, ca sĩ)` sạch từ truy vấn gốc, không bị nhiễm tên kênh YouTube.
+  - **Bắt buộc chạy AI Agent Lyrics Judge (`ai_curate_candidates`):** Khi cấu hình OpenAI API, AI Agent phân tích toàn bộ ứng viên thu thập được từ các website, loại bỏ bản rác/cắt cụt/sai bài, chọn bản đầy đủ & chuẩn xác nhất theo đúng ca sĩ yêu cầu, làm sạch hợp âm/nhãn thừa và có chốt chặn tất định chống AI tự bịa lời (`lyrics_similarity >= 0.72` với nguồn thực tế).
+- **Kiểm thử:** `unittest tests.test_lyrics_web tests.test_nct_source` + kiểm thử trực tiếp pipeline thực tế với bài *Tình nồng – Tô Chấn Phong* đạt 100% lời sạch chuẩn xác từ `nhac.vn`.
+- **Tồn đọng:** Cổng `8100` nếu đang chạy dở tác vụ nền thì tuân thủ quy tắc không restart giữa chừng.
+
+## 2026-11-27 10:29 +07:00 — Bổ sung quy tắc đổi phụ âm đầu «ch» → «tr» cho lời hát gửi lên Suno để chống ngọng
+
+- **Yêu cầu:** Thêm nguyên tắc cho lời bài hát gửi lên Suno: đổi phụ âm đầu `"ch"` thành `"tr"` để Suno hát tiếng Việt tròn vành, không bị ngọng.
+- **Nguyên nhân:** Suno AI (kể cả model v6) thường đọc ngọng/xì hơi sai phụ âm đầu `"ch-"` tiếng Việt (`chờ`, `chiều`, `chuyện`, `cho`...), trong khi khi viết thành `"tr-"` (`trờ`, `triều`, `truyện`, `tro`) Suno phát âm chuẩn và rõ chữ hơn; đồng thời phải giữ nguyên âm cuối `"-ch"` (`xa cách`, `thích`, `trách`), giữ nguyên thẻ `[...]` tiếng Anh (`[Chorus]`) và giữ nguyên chính tả gốc trong `SourceSong.lyrics_text` / `CoverSong.lyrics_text` để phụ đề `.srt` hiển thị đúng tiếng Việt chuẩn.
+- **File đã đổi:**
+  - Tool chính (`d:\Tools\Cover nhạc`): `backend/cover/suno_lyrics.py`, `backend/cover/music_director_prompt.py`, `backend/cover/music_director.py`, `tests/test_suno_lyrics.py`, `tests/test_music_director.py`, `AI_CHANGELOG.md`.
+  - Bản `Cover Audio Tool` (`d:\Tools\Cover nhạc\Cover Audio Tool`): `backend/cover/suno_lyrics.py`, `backend/cover/music_director_prompt.py`, `backend/cover/music_director.py`, `tests/test_suno_lyrics.py`, `tests/test_music_director.py`.
+- **Trước → Sau:**
+  - **Chuẩn hóa âm vị học tiếng Việt (`suno_lyrics.py`):** Thêm `replace_initial_ch_with_tr()` và `has_unconverted_initial_ch()` nhận diện chính xác 100% âm tiết tiếng Việt bắt đầu bằng `ch-` (`chờ → trờ`, `Chiều → Triều`, `CHỜ → TRỜ`, `chích → trích`), bảo toàn tuyệt đối âm cuối `-ch` (`xa cách → xa cách`, `trách → trách`) và từ tiếng Anh (`Chorus`, `change`, `child`, `cheap`, `check`).
+  - **Tích hợp vào cả 2 luồng Suno (`music_director_prompt.py`, `music_director.py`, `suno_lyrics.py`):**
+    1. Bổ sung quy tắc vào System/User Prompt của **AI Music Director** (`PROMPT_VERSION = "music-director-v2"` — tự động làm mới cache cho các bài chạy mới).
+    2. Hậu xử lý tất định trong `_clean_sung_line_preserving_words`, `postprocess_structured_lyrics`, `reconcile_repeated_stanzas_with_original`, `build_local_director_package` và `normalize_for_suno` / `prepare_lyrics_for_suno_box` (chỉ đổi ngoài dấu `[...]`, giữ nguyên `[Chorus - ...]`).
+    3. Cập nhật `validate_director_package` kiểm tra không còn âm đầu `ch-` chưa đổi ngoài `[...]` và đối chiếu 100% từ hát sau chuẩn hóa `ch- → tr-`.
+    4. Bảo toàn 100% chính tả gốc `"ch"` trong `SourceSong.lyrics_text` và `CoverSong.lyrics_text` để Whisper căn lời và xuất phụ đề video không bị sai chính tả.
+- **Kiểm thử:** `unittest tests.test_suno_lyrics tests.test_music_director tests.test_suno_fast_fill tests.test_suno_semi_manual tests.test_suno_rejected_lyrics` đạt 100%; kiểm tra `/api/tasks/active` trước khi tác động backend.
+- **Tồn đọng:** Nếu cổng `8100` đang chạy dở tác vụ nền thì theo quy tắc an toàn không restart giữa chừng (code mới sẽ có hiệu lực ngay ở lần khởi chạy backend kế tiếp hoặc khi hàng đợi rảnh).
+
 ## 2026-11-27 09:58 +07:00 — Bổ sung nút «Lưu lời & Làm lại trên Suno» và «Làm lại trên Suno» ngay khi sửa lời bài hát ở Tab ① & Tab ②
 
 - **Yêu cầu:** Khi lời bài hát bị sai và người dùng sửa lại lời (ở màn hình Tab ① Bài gốc của project như ảnh chụp *Tình Nồng – Tô Chấn Phong*), cần có ngay nút **Làm lại trên Suno** để chạy lại bài cover theo đúng lời mới đã sửa.
@@ -1040,3 +1078,37 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Tồn đọng:** Bản tách `Cover Audio Tool` chưa đẩy lên repo `MasterAudio` (chỉ đẩy khi người dùng yêu cầu).
 
 
+
+## 2026-11-29 12:50 +07:00 — Thêm kiểu làm nhạc «🤖 Sáng tác bài mới bằng ChatGPT»
+
+- **Yêu cầu:** "Thêm 1 kiểu làm nhạc trong phần tạo project là sử dụng chatgpt để tạo ra lyrics theo nguyên tắc vần và những nguyên tắc của bài hát, các thông số được chatgpt nghiên cứu, suy luận và đưa ra kết quả. Các bước tiếp theo chạy theo workflow như bình thường". Người dùng chốt: bài hoàn toàn mới từ ý tưởng (không bài gốc, Suno Create từ đầu), dùng API key OpenAI có sẵn, ChatGPT quyết định Styles / tên bài / thanh trượt Suno / giọng Nam-Nữ.
+- **Nguyên nhân:** Tool chỉ hỗ trợ cover từ bài gốc (tải bài gốc → tempo → Suno Cover/Editor); chưa có cách làm bài mới hoàn toàn.
+- **File đã đổi:**
+  - Mới: `backend/cover/ai_songwriter.py` (luật sáng tác tiếng Việt: vần AABB/ABAB, bằng–trắc, số chữ/câu, cấu trúc Verse/Pre-Chorus/Chorus/Bridge, hook, bản quyền; `plan_concepts`, `write_song` = viết nháp + tự soát/sửa 1 lượt, `validate_lyrics`), `tests/test_ai_songwriter.py` (16 test).
+  - `backend/batch_service.py` (`AI_SOURCE`, `AI_MUSIC_SOURCE`, `_ensure_ai_lyrics`, `create_ai_songs`, `_write_ai_lyrics_only`; `_cover_chain` bỏ tải bài gốc/tempo với project AI), `backend/cover/suno_cover.py` (`prepare_original`, `fill_song_lyrics(natural=True)`), `backend/cover/suno_jobs.py` (chế độ bài mới: bỏ kiểm tra bài gốc/tempo, gọi `prepare_original`), `backend/cover/nct_jobs.py`, `backend/routers/tasks.py`, `backend/routers/sources.py`, `backend/routers/projects.py` (`POST /api/projects/ai-songs`).
+  - Giao diện: `frontend/src/components/projects/ProjectFormModal.tsx`, `frontend/src/pages/ProjectsPage.tsx`, `frontend/src/api/projects.ts` (`useCreateAiSongs`), `frontend/src/types/index.ts` (`AiSongsCreate`), `frontend/src/api/sources.ts`, `frontend/src/components/*/SourcePanel.tsx` (nhãn `🤖 Lời AI sáng tác`), `frontend/dist`.
+  - Bản sao lưu trước khi sửa: `Trash/backup_truoc_ai_songwriter_20261129/`.
+- **Trước:** Tạo project chỉ có: thủ công / bài cover có sẵn / Mix Set / Track lẻ — đều cần bài gốc.
+- **Sau:**
+  - Hộp «New Project» có lựa chọn thứ 5 «🤖 Sáng tác bài mới bằng ChatGPT»: nhập chủ đề/ý tưởng + số bài (1–20), thể loại, dòng nhạc, kênh, style ảnh, chế độ video; chọn «Chỉ tạo» (ChatGPT chỉ viết lời rồi dừng, chưa tốn credit Suno) hoặc «Tạo & chạy auto chỉ audio / audio + video» (có ô xác nhận LIVE).
+  - ChatGPT lên ý tưởng + tên bài cho từng bài (khác nhau, không trùng tên), mỗi bài là 1 project Track lẻ; lời viết theo luật vần rồi tự soát và sửa; tên bài cuối cùng được cập nhật vào project.
+  - AI Music Director dựng Styles, Exclude, thanh trượt và giọng từ lời mới; Suno **Create từ đầu** (không đính audio, không Cover/Editor), lời dán tự nhiên (không đổi dấu cách thành `_`).
+  - Các bước sau (chờ Suno, tải WAV, master, căn lời .srt, video, lưu nháp YouTube) giữ nguyên như Track lẻ.
+  - Thiếu API key OpenAI → lô dừng an toàn với thông báo rõ; lỗi từng bài → bỏ qua bài đó.
+- **Kiểm thử:** `tests.test_ai_songwriter` 16 test — OK. Hồi quy `test_suno_cover`, `test_cover_singles_batch`, `test_music_director`, `test_audio_only_mode`, `test_batch_create_guard`, `test_suno_semi_manual`, `test_editor_auto_tempo`: 137 test, 14 lỗi đều nằm trong `test_suno_cover` — đã chạy lại cùng bộ test trên bản sao lưu trước khi sửa và cho ra **đúng 14 lỗi đó** (lỗi có sẵn, không do lần sửa này). `npm run build` (`tsc -b && vite build`) thành công. Mở hộp New Project trên trình duyệt: lựa chọn mới hiện đúng, nút tạo bị khoá khi chưa nhập chủ đề/thể loại (không bấm tạo thật).
+- **Kết quả:** Đã hoàn tất trong tool chính (cổng 8100). Backend cần khởi động lại để nạp API `/api/projects/ai-songs` mới.
+- **Tồn đọng:** Chưa chạy thử thật với Suno (cần người dùng thử 1 bài). 14 test cũ trong `test_suno_cover` đang lỗi từ trước, nên sửa riêng. Bản tách `Cover Audio Tool` chưa cập nhật. Chưa đẩy lên GitHub `Music-Cover` — `update.bat` có thể ghi đè các sửa đổi này nếu chạy trước khi đẩy.
+
+## 2026-11-29 14:40 +07:00 — Khôi phục bản bị `update` ghi đè lúc 14:02 và đẩy lên GitHub `Music-Cover`
+
+- **Yêu cầu:** "đưa lên github" (đẩy tính năng «🤖 Sáng tác bài mới bằng ChatGPT» lên repo `Music-Cover`).
+- **Nguyên nhân:** Khi chuẩn bị đẩy, phát hiện lúc 14:02 tool tự cập nhật từ GitHub (bản `f3d7db8` ngày 27/11 10:07) và ghi đè các file đã sửa sau đó: toàn bộ phần sáng tác ChatGPT (trừ 2 file mới), cùng các sửa ngày 27/11 chưa đẩy (Search Engine lời bài hát đa nguồn, quy tắc «ch» → «tr»). Bản cũ được updater lưu ở `_ban_cu_truoc_cap_nhat/20261129_140203/`, nhưng thư mục `tests/` không được lưu.
+- **File đã đổi:**
+  - Khôi phục từ `_ban_cu_truoc_cap_nhat/20261129_140203/`: `AI_CHANGELOG.md`, `backend/batch_service.py`, `backend/cover/{lyrics_web,music_director,music_director_prompt,nct_jobs,suno_cover,suno_jobs,suno_lyrics}.py`, `backend/routers/{projects,sources,tasks}.py`, `frontend/src/{api/projects.ts,api/sources.ts,components/cover/SourcePanel.tsx,components/projects/ProjectFormModal.tsx,pages/ProjectsPage.tsx,types/index.ts}`, `frontend/dist`.
+  - Khôi phục từ bản giống hệt trong `Cover Audio Tool/tests/`: `tests/test_lyrics_web.py`, `tests/test_suno_lyrics.py`, `tests/test_music_director.py` (khác biệt chỉ gồm phần sửa ngày 27/11).
+  - Bản bị ghi đè được cất vào `Trash/sau_update_bi_ghi_de_20261129/`.
+- **Trước:** Tool đang chạy code GitHub cũ — không có lựa chọn sáng tác ChatGPT, mất tìm lời đa nguồn và quy tắc «ch» → «tr»; 2 test `test_music_director` lỗi.
+- **Sau:** Code trở lại đúng trạng thái trước khi update; đẩy lên `main` của `lucasstudio1228/Music-Cover` (28 file) nên lần `update` sau sẽ không ghi đè nữa.
+- **Kiểm thử:** `unittest` 9 bộ (`test_ai_songwriter`, `test_cover_singles_batch`, `test_music_director`, `test_batch_create_guard`, `test_suno_lyrics`, `test_lyrics_web`, `test_audio_only_mode`, `test_suno_semi_manual`, `test_editor_auto_tempo`): 133 test — OK. `tsc -b` đạt. Quét chuỗi bí mật trong phần thay đổi (key OpenAI/Google/GitHub, private key, mật khẩu, email, file `.db`/`.env`/login/cookie/exe) → sạch. `AGENTS.md` giữ nguyên trên repo, không đẩy bản trên máy.
+- **Kết quả:** Như trên.
+- **Tồn đọng:** Backend đang chạy là code cũ (đã nạp lúc update) — cần tắt/mở lại tool (kiểm tra `/api/tasks/active` trước). 14 test cũ của `test_suno_cover` vẫn lỗi từ trước. `Cover Audio Tool` chưa có tính năng sáng tác ChatGPT.

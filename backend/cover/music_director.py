@@ -36,6 +36,8 @@ from .suno_lyrics import (
     _clean_line,
     _fix_punct,
     _split_label,
+    has_unconverted_initial_ch,
+    replace_initial_ch_with_tr,
     strip_lyrics_header,
 )
 
@@ -347,8 +349,14 @@ def is_standalone_suno_tag_line(line: str) -> bool:
     return is_english_bracket_tag_content(inner)
 
 
-def _clean_sung_line_preserving_words(line: str, *, underscore: bool = True) -> str:
-    """Chuẩn hóa 1 dòng lời hát ngoài ``[...]``: NFC, sạch dấu câu, đổi khoảng trắng sang ``_``."""
+def _clean_sung_line_preserving_words(
+    line: str,
+    *,
+    underscore: bool = True,
+    ch_to_tr: bool = True,
+) -> str:
+    """Chuẩn hóa 1 dòng lời hát ngoài ``[...]``: NFC, sạch dấu câu, đổi âm đầu ``ch-`` sang ``tr-``
+    và đổi khoảng trắng sang ``_``."""
     cleaned = _clean_chars(line)
     cleaned = re.sub(r"[*#]+", "", cleaned)
     cleaned = re.sub(r"^\s*(?:>+|[-–—]+)(?:\s+|$)", "", cleaned)
@@ -359,6 +367,8 @@ def _clean_sung_line_preserving_words(line: str, *, underscore: bool = True) -> 
     cleaned = re.sub(r"\s+\)", ")", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     cleaned = unicodedata.normalize("NFC", cleaned)
+    if ch_to_tr:
+        cleaned = replace_initial_ch_with_tr(cleaned)
     if not underscore:
         return cleaned
     return re.sub(r"_+", "_", re.sub(r"\s+", "_", cleaned)).strip("_")
@@ -392,13 +402,18 @@ def _clean_exclude_styles(raw: str) -> str:
     return ", ".join(tags)[:300].rstrip(" ,")
 
 
-def postprocess_structured_lyrics(structured_lyrics: str, *, underscore: bool = True) -> str:
-    """Hậu xử lý an toàn cho ``suno.lyrics`` mà KHÔNG cắt xén và KHÔNG sửa chữ hát:
+def postprocess_structured_lyrics(
+    structured_lyrics: str,
+    *,
+    underscore: bool = True,
+    ch_to_tr: bool = True,
+) -> str:
+    """Hậu xử lý an toàn cho ``suno.lyrics`` mà KHÔNG cắt xén lời gốc:
 
     - Dòng thẻ ``[...]`` tiếng Anh: tách ra dòng riêng nếu bị dính đầu dòng lời,
       đổi mọi ``_`` bên trong ``[...]`` về dấu cách tiếng Anh chuẩn.
-    - Dòng lời hát ngoài ``[...]``: chuẩn hóa Unicode NFC, dấu câu gọn và thay mọi khoảng trắng
-      giữa các từ thành ``_`` (khi ``underscore=True``).
+    - Dòng lời hát ngoài ``[...]``: chuẩn hóa Unicode NFC, dấu câu gọn, đổi âm đầu ``ch-`` sang ``tr-``
+      (khi ``ch_to_tr=True``) và thay mọi khoảng trắng giữa các từ thành ``_`` (khi ``underscore=True``).
     - Giữa các đoạn tối đa 1 dòng trống; bỏ dòng trống thừa đầu/cuối.
     """
     raw = unicodedata.normalize("NFC", (structured_lyrics or "").replace("\r\n", "\n").replace("\r", "\n"))
@@ -436,7 +451,9 @@ def postprocess_structured_lyrics(structured_lyrics: str, *, underscore: bool = 
         if is_standalone_suno_tag_line(line):
             processed.append(line)
             continue
-        sung = _clean_sung_line_preserving_words(line, underscore=underscore)
+        sung = _clean_sung_line_preserving_words(
+            line, underscore=underscore, ch_to_tr=ch_to_tr
+        )
         if not sung:
             if processed and processed[-1] != "":
                 processed.append("")
@@ -453,6 +470,7 @@ def reconcile_repeated_stanzas_with_original(
     clean_orig: str,
     *,
     underscore: bool = True,
+    ch_to_tr: bool = True,
 ) -> str:
     """Khôi phục chính xác số lần lặp khổ hát (ví dụ bài có 3–4 lần điệp khúc lặp cuối bài
     mà LLM đếm nhầm thành 2 hoặc 4 lần), trong khi VẪN CHẶN NGHIÊM NGẶT mọi trường hợp AI
@@ -475,12 +493,13 @@ def reconcile_repeated_stanzas_with_original(
     if not orig_sung:
         return structured_lyrics
 
-    # Nếu vốn dĩ đã khớp 100% từ gốc -> giữ nguyên tuyệt đối bản của AI.
+    # Nếu vốn dĩ đã khớp 100% từ gốc (sau chuẩn hóa phát âm ch->tr) -> giữ nguyên tuyệt đối bản của AI.
     ai_lines_all = structured_lyrics.split("\n")
     ai_sung_only = [
         ln for ln in ai_lines_all if ln.strip() and not is_standalone_suno_tag_line(ln.strip())
     ]
-    if _word_tokens("\n".join(ai_sung_only)) == _word_tokens(clean_orig):
+    norm_fn = replace_initial_ch_with_tr if ch_to_tr else (lambda s: s)
+    if _word_tokens(norm_fn("\n".join(ai_sung_only))) == _word_tokens(norm_fn(clean_orig)):
         return structured_lyrics
 
     # Tách structured_lyrics thành danh sách (tags_trước_dòng, dòng_hát_AI) + tags_cuối_bài.
@@ -503,7 +522,7 @@ def reconcile_repeated_stanzas_with_original(
         return structured_lyrics
 
     def _line_key(s: str) -> str:
-        return " ".join(_word_tokens(s))
+        return " ".join(_word_tokens(norm_fn(s)))
 
     orig_keys = [_line_key(ln) for ln in orig_sung]
     ai_keys = [_line_key(ln) for _, ln in ai_entries]
@@ -565,7 +584,11 @@ def reconcile_repeated_stanzas_with_original(
                 # Tránh nhân đôi hai thẻ giống hệt liền nhau
                 if not out_lines or out_lines[-1] != t:
                     out_lines.append(t)
-        out_lines.append(_clean_sung_line_preserving_words(raw_ln.strip(), underscore=underscore))
+        out_lines.append(
+            _clean_sung_line_preserving_words(
+                raw_ln.strip(), underscore=underscore, ch_to_tr=ch_to_tr
+            )
+        )
         sung_cursor += 1
 
     if trailing_tags:
@@ -678,6 +701,7 @@ def validate_director_package(
     selected_solo_instruments: list[str],
     user_vocal_gender: str = "",
     underscore_formatting: bool = True,
+    ch_to_tr: bool = True,
 ) -> tuple[bool, list[str], dict[str, Any]]:
     """Kiểm tra tất định toàn bộ 7 nhóm quy tắc trên gói JSON của AI Music Director.
 
@@ -783,6 +807,10 @@ def validate_director_package(
                     errors.append(
                         f"Dòng {line_no}: dòng lời hát ngoài [...] vẫn còn khoảng trắng chưa đổi sang '_' («{ln[:80]}»)."
                     )
+            if ch_to_tr and has_unconverted_initial_ch(ln):
+                errors.append(
+                    f"Dòng {line_no}: dòng lời hát ngoài [...] vẫn còn phụ âm đầu 'ch-' chưa đổi sang 'tr-' («{ln[:80]}»)."
+                )
             sung_lines.append(ln)
 
         if not tag_inners:
@@ -791,7 +819,8 @@ def validate_director_package(
             errors.append("suno.lyrics không có dòng lời hát nào ngoài [...].")
 
         clean_orig = clean_raw_lyrics_for_director(original_lyrics)
-        expected_words = _word_tokens(clean_orig)
+        expected_source = replace_initial_ch_with_tr(clean_orig) if ch_to_tr else clean_orig
+        expected_words = _word_tokens(expected_source)
         actual_words = _word_tokens("\n".join(sung_lines))
         if expected_words != actual_words:
             errors.append(_describe_word_mismatch(expected_words, actual_words))
@@ -980,6 +1009,7 @@ def build_local_director_package(
     vocal_gender: str = "",
     selected_solo_instruments: list[str] | None = None,
     underscore_formatting: bool = True,
+    ch_to_tr: bool = True,
 ) -> dict[str, Any]:
     """Bộ dựng cục bộ (chỉ dùng khi máy chưa cấu hình OpenAI API key) — vẫn tuân thủ 100%
     định dạng ``[...]`` tiếng Anh + ``_`` ngoài ``[...]``, quy tắc nhạc cụ solo và Validation Engine."""
@@ -1037,7 +1067,10 @@ def build_local_director_package(
                 else "[Bridge - Dynamic Contrast, Deep Emotion]"
             )
         sung_block = "\n".join(
-            _clean_sung_line_preserving_words(ln, underscore=underscore_formatting) for ln in para
+            _clean_sung_line_preserving_words(
+                ln, underscore=underscore_formatting, ch_to_tr=ch_to_tr
+            )
+            for ln in para
         )
         blocks.append(f"{tag}\n{sung_block}")
 
@@ -1268,9 +1301,17 @@ def run_music_director(
     if not clean_orig.strip():
         raise MusicDirectorError("Lời bài hát gốc trống hoặc chỉ chứa nhãn trang trí.")
 
+    line_info = line_profile(music_line)
+    resolved_lang = (lyrics_lang or "").strip() or line_info["language"] or "Vietnamese"
+    ch_to_tr = resolved_lang.casefold() != "english"
+
     # Kiểm tra sớm nếu bản thân lời gốc (chưa tính thẻ [...]) đã vượt trần 5.000 ký tự của Suno.
     bare_underscored = "\n".join(
-        _clean_sung_line_preserving_words(ln, underscore=underscore_formatting) if ln.strip() else ""
+        _clean_sung_line_preserving_words(
+            ln, underscore=underscore_formatting, ch_to_tr=ch_to_tr
+        )
+        if ln.strip()
+        else ""
         for ln in clean_orig.split("\n")
     )
     if len(clean_orig) > MAX_LYRICS_CHARS or len(bare_underscored) > MAX_LYRICS_CHARS:
@@ -1279,8 +1320,6 @@ def run_music_director(
             f"{MAX_LYRICS_CHARS} ký tự của Suno — hãy rút bớt lời ở tab ① trước khi tạo Cover."
         )
 
-    line_info = line_profile(music_line)
-    resolved_lang = (lyrics_lang or "").strip() or line_info["language"] or "Vietnamese"
     requested_genre = " ".join((music_style or "").strip().split()) or (
         " ".join((cover_style or "").strip().split()) or "Vietnamese Ballad"
     )
@@ -1300,9 +1339,12 @@ def run_music_director(
             vocal_gender=explicit_gender,
             selected_solo_instruments=selected_solos,
             underscore_formatting=underscore_formatting,
+            ch_to_tr=ch_to_tr,
         )
         local_pkg["suno"]["lyrics"] = postprocess_structured_lyrics(
-            local_pkg["suno"]["lyrics"], underscore=underscore_formatting
+            local_pkg["suno"]["lyrics"],
+            underscore=underscore_formatting,
+            ch_to_tr=ch_to_tr,
         )
         ok, errs, norm_pkg = validate_director_package(
             local_pkg,
@@ -1311,6 +1353,7 @@ def run_music_director(
             selected_solo_instruments=selected_solos,
             user_vocal_gender=explicit_gender,
             underscore_formatting=underscore_formatting,
+            ch_to_tr=ch_to_tr,
         )
         if not ok:
             raise MusicDirectorError("Bộ dựng cục bộ không đạt kiểm tra Suno: " + "; ".join(errs))
@@ -1424,10 +1467,15 @@ def run_music_director(
         if isinstance(parsed.get("suno"), dict):
             if isinstance(parsed["suno"].get("lyrics"), str):
                 formatted_lyrics = postprocess_structured_lyrics(
-                    parsed["suno"]["lyrics"], underscore=underscore_formatting
+                    parsed["suno"]["lyrics"],
+                    underscore=underscore_formatting,
+                    ch_to_tr=ch_to_tr,
                 )
                 parsed["suno"]["lyrics"] = reconcile_repeated_stanzas_with_original(
-                    formatted_lyrics, clean_orig, underscore=underscore_formatting
+                    formatted_lyrics,
+                    clean_orig,
+                    underscore=underscore_formatting,
+                    ch_to_tr=ch_to_tr,
                 )
             if isinstance(parsed["suno"].get("exclude_styles"), str):
                 parsed["suno"]["exclude_styles"] = _clean_exclude_styles(
@@ -1441,6 +1489,7 @@ def run_music_director(
             selected_solo_instruments=selected_solos,
             user_vocal_gender=explicit_gender,
             underscore_formatting=underscore_formatting,
+            ch_to_tr=ch_to_tr,
         )
         if ok:
             res = _package_to_result(

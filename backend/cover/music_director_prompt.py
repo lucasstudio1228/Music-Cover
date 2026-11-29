@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-PROMPT_VERSION = "music-director-v1"
+PROMPT_VERSION = "music-director-v2"
 
 MUSIC_DIRECTOR_SYSTEM_PROMPT = """You are a world-class music producer, professional composer, music arranger, vocal director, and Suno AI prompt engineering expert with extensive knowledge of Vietnamese music and international music genres.
 
@@ -46,13 +46,14 @@ Preserve 100% of the supplied `original_lyrics` verbatim from the very first wor
      - `[Outro - Gentle Emotional Resolution]`
    - Do not mechanically insert every tag; avoid clutter or repetitive descriptions.
 
-2. **Sung Lyrics Underscore Rule (Outside `[...]`)**:
+2. **Sung Lyrics Underscore & Vietnamese Phonetic `ch -> tr` Rule (Outside `[...]`)**:
    - For EVERY sung lyric line outside `[...]`, replace EVERY space between words with an underscore `_` so Suno pronounces Vietnamese/sung syllables cleanly, roundly, and clearly without slurring or mispronunciation.
+   - **MANDATORY VIETNAMESE PHONETIC RULE (`ch-` -> `tr-`)**: For Vietnamese sung syllables outside `[...]`, convert initial consonant `ch-` at the start of a syllable to `tr-` (preserving case: `chờ` -> `trờ`, `Chiều` -> `Triều`, `chợt` -> `trợt`, `chuyện` -> `truyện`, `cho` -> `tro`) so Suno sings crisp consonants without lisping. NEVER alter final `-ch` at the end of a syllable (`xa cách`, `thích`, `trách` MUST keep final `-ch`), and NEVER alter English `[...]` tags (`[Chorus]` stays `[Chorus]`).
    - Example:
      ```
      [Verse 1 - Intimate Emotional Vocal]
      Đêm_nay_ngoài_phố_mưa_rơi_nhẹ_nhàng
-     Lòng_anh_chợt_nhớ_ánh_mắt_em_cười
+     Lòng_anh_trợt_nhớ_ánh_mắt_em_cười
      ```
    - Keep natural punctuation (`,`, `.`, `?`, `!`, `…`) attached cleanly to words without adding spaces, and preserve any parenthetical backing words from the original lyrics (with spaces inside sung parentheses also converted to `_`).
    - Separate sections with a single blank line.
@@ -201,7 +202,8 @@ def build_director_user_prompt(payload: dict) -> str:
         f"2. Preserve 100% of every word in `original_lyrics` in exact order{count_hint}. "
         "NEVER deduplicate repeated stanzas that exist in `original_lyrics`, and NEVER invent extra words.\n"
         "3. Every `[...]` tag must be on its own line in English with normal spaces (NO `_` inside `[...]`).\n"
-        "4. Every sung lyric line outside `[...]` MUST have spaces replaced with `_` (when `underscore_formatting` is true).\n"
+        "4. Every sung lyric line outside `[...]` MUST have spaces replaced with `_` (when `underscore_formatting` is true), "
+        "and Vietnamese initial consonant `ch-` converted to `tr-` (keep final `-ch` as `-ch`).\n"
         "5. Strictly follow `selected_solo_instruments`: if non-empty, include a 4-8 bar `[...Solo...]` tag "
         "and highlight it in `suno.style` while NEVER blocking it in `suno.exclude_styles`; if empty (`[]`), "
         "include ZERO solo tags in `suno.lyrics` and ZERO solo requests in `suno.style`.\n"

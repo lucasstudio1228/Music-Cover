@@ -251,5 +251,213 @@ class AiExtractTest(unittest.TestCase):
             self.assertIsNone(lw.ai_extract("x", TITLE, ARTIST))
 
 
+class MultiSourceFilterAndAiJudgeTests(unittest.TestCase):
+    """Kiểm thử nâng cấp Search Engine + lọc website chuyên biệt + AI Agent Lyrics Judge."""
+
+    TINH_NONG_CLEAN = "\n".join([
+        "Đừng buồn nhé anh hỡi",
+        "Cuộc tình nào không mang xót xa",
+        "Một lần đã tan vỡ để lại từng vết thương",
+        "Ôi sao thiết tha.",
+        "",
+        "Từng chiều xuống em vẫn ngóng chờ",
+        "Tình yêu sao đã phôi pha",
+        "Phút cuối tiễn đưa cánh sao lưa thưa.",
+        "",
+        "Đừng sầu nhé anh hỡi",
+        "Kỷ niệm là cơn mơ buốt đau",
+        "Từng giọng hát xa vắng",
+        "Nhạt nhòa tình đã trót trao",
+        "Sao luôn khát khao.",
+    ])
+
+    def test_google_ai_overview_and_search_dump_rejected_then_nhac_vn_used(self):
+        """Tái hiện đúng lỗi thực tế bài Tình Nồng - Tô Chấn Phong:
+        khung Google trả về AI Overview + kết quả tìm kiếm lộn xộn -> bị loại ngay và đọc sang nhac.vn."""
+        google_garbage_panel = "\n".join([
+            "Tình Nồng do ca sĩ Tô Chấn Phong thể hiện là ca khúc nhạc Hoa lời Việt do Khúc Lan viết lời, dựa trên giai điệu nổi tiếng Halfmoon Serenade.",
+            "xoay quanh nỗi tiếc nuối, những kỷ niệm đẹp khó phai",
+            "[Kết thúc phần được đánh dấu]",
+            "Nhac.vn",
+            "+3",
+            "Đọc lời bài hát đầy đủ",
+            "Xem lời bài hát trên NHAC.VN",
+            "5:29",
+            "Tô Chấn Phong mới nhất live Tình Nồng | Official Music Video",
+            "2,6 N lượt xem · 2 năm trước",
+            "YouTube · Mây Saigon Official",
+            "Bạn đang tìm lời bài hát để hát karaoke, hợp âm để chơi nhạc?",
+        ])
+        ok, reason = lw.assess_lyrics_quality(google_garbage_panel, "Tình Nồng")
+        self.assertFalse(ok)
+        self.assertIn("AI Overview", reason)
+
+        nhac_url = "https://nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq"
+        lck_url = "https://www.loicakhuc.com/loi-bai-hat-tinh-nong-to-chan-phong/0ln.html"
+        page = mock.MagicMock()
+        page.title.return_value = "Tình Nồng - Tô Chấn Phong | NHAC.VN"
+
+        ai_judge_json = (
+            '{"status": "verified", "selected_candidate_ids": [0, 1], '
+            '"reason": "Khớp hoàn chỉnh từ Nhac.vn đúng ca sĩ Tô Chấn Phong", '
+            f'"lyrics": {lw.json.dumps(self.TINH_NONG_CLEAN, ensure_ascii=False)}}}'
+        )
+        fake_client = mock.MagicMock()
+        fake_client.chat.completions.create.return_value.choices = [
+            mock.MagicMock(message=mock.MagicMock(content=ai_judge_json))
+        ]
+
+        with mock.patch.object(
+            lw, "google_search", return_value=(google_garbage_panel, [lck_url, nhac_url], False)
+        ), mock.patch.object(
+            lw, "zing_candidate", return_value=None
+        ), mock.patch.object(
+            lw, "lrclib_candidate", return_value=None
+        ), mock.patch.object(
+            lw, "read_block", return_value=self.TINH_NONG_CLEAN + "   Xem hết"
+        ), mock.patch.object(
+            lw, "ai_available", return_value=True
+        ), mock.patch.object(
+            lw, "ai_extract", return_value=self.TINH_NONG_CLEAN
+        ), mock.patch.object(
+            lw, "_ai_client", return_value=(fake_client, "gpt-4.1")
+        ):
+            got = lw.find_lyrics(page, "Tình nồng", "Tô Chấn Phong", log=lambda _m: None)
+
+        self.assertEqual(got["lyrics"], self.TINH_NONG_CLEAN)
+        self.assertIn("AI Agent tuyển chọn", got["source"])
+        self.assertIn(nhac_url, got["source"])
+
+    def test_site_specific_html_extractors_nhac_vn_and_hopamviet_tabs(self):
+        nhac_html = f"""
+        <html><head><title>Tình Nồng - Tô Chấn Phong | NHAC.VN</title></head><body>
+        <div class="content_lyrics dsc-body">
+        {self.TINH_NONG_CLEAN.replace(chr(10), '<br/>')}
+        [ĐK:]<br/>Tình tựa bão tố dù có tàn úa<br/>
+        <a href="javascript:;">Xem hết</a>
+        /*'); jQuery('#report_dialog').append('');
+        </div></body></html>
+        """
+        extracted_nhac = lw.clean_lines(
+            lw.extract_html_lyrics(
+                nhac_html,
+                url="https://nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq",
+                title="Tình nồng",
+            ),
+            "Tình nồng",
+            "Tô Chấn Phong",
+        )
+        self.assertNotIn("Xem hết", extracted_nhac)
+        self.assertNotIn("jQuery", extracted_nhac)
+        self.assertNotIn("[ĐK:]", extracted_nhac)
+        self.assertIn("Tình tựa bão tố dù có tàn úa", extracted_nhac)
+
+        # HopAmViet có nhiều tab ngôn ngữ (Việt + Hoa + Nhật): chỉ lấy đúng tab tiếng Việt, sạch hợp âm!
+        hav_html = """
+        <html><head><title>Hợp âm Tình nồng - Tô Chấn Phong</title></head><body>
+        <div id="lyricBox">
+          <div id="lyric-version-0" class="lyric-version">
+            <div class="version-label-inline">Phiên bản: Tình nồng</div>
+            Lời Việt Khúc Lan<br/>
+            Trình bày: Anh Tú; Tô Chấn Phong<br/>
+            Intro: <span class="chord">[Em]</span><span class="chord">[Am]</span><br/>
+            1. Đừng buồn nhé anh <span class="chord">[Em]</span> hỡi<br/>
+            Cuộc tình nào không <span class="chord">[Am]</span> mang xót xa<br/>
+            Một lần đã tan vỡ để lại từng vết thương<br/>
+            Ôi sao thiết tha<br/>
+            Từng chiều xuống em vẫn ngóng chờ<br/>
+            Tình yêu sao đã phôi pha<br/>
+            Phút cuối tiễn đưa cánh sao lưa thưa<br/>
+            Đừng sầu nhé anh hỡi<br/>
+            Kỷ niệm là cơn mơ buốt đau
+          </div>
+          <div id="lyric-version-1" class="lyric-version">
+            <div class="version-label-inline">Phiên bản: tiếng Quan Thoại</div>
+            月半小夜曲 仍然倚在失眠夜望天边星宿
+          </div>
+        </div></body></html>
+        """
+        extracted_hav = lw.clean_lines(
+            lw.extract_html_lyrics(
+                hav_html,
+                url="https://hopamviet.vn/chord/song/tinh-nong/W8IUII8U.html",
+                title="Tình nồng",
+            ),
+            "Tình nồng",
+            "Tô Chấn Phong",
+        )
+        self.assertNotIn("[Em]", extracted_hav)
+        self.assertNotIn("Lời Việt Khúc Lan", extracted_hav)
+        self.assertNotIn("月半小夜曲", extracted_hav)
+        self.assertTrue(extracted_hav.startswith("Đừng buồn nhé anh hỡi"))
+
+    def test_mojibake_vowelless_lyrics_detected_and_unwrap_ddg_and_rank_slug(self):
+        # Lỗi thực tế bài #185 trên NCT: mất toàn bộ nguyên âm có dấu
+        corrupted = (
+            "Bi ht: Tri Tim Lm L - Thu Trang\n"
+            "Chiu v lnh cn gi\n"
+            "Hnh phc rt mt nh ma ng\n"
+            "Tnh yu xa ri khng cn chi"
+        )
+        self.assertTrue(lw.is_corrupted_or_garbage_lyrics(corrupted, "Trái Tim Lầm Lỡ"))
+        ok, reason = lw.assess_lyrics_quality(corrupted, "Trái Tim Lầm Lỡ")
+        self.assertFalse(ok)
+
+        ddg_redir = (
+            "//duckduckgo.com/l/?uddg=https%3A%2F%2Fnhac.vn%2Fbai-hat%2Ftinh-nong-to-chan-phong-sonqmaq&rut=abc"
+        )
+        self.assertEqual(
+            lw.unwrap_link(ddg_redir),
+            "https://nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq",
+        )
+        ranked = lw.rank_links(
+            [
+                "https://hopamviet.vn/chord/song/lien-khuc-tinh-nong/W8.html",
+                "https://example.com/tinh-nong",
+                ddg_redir,
+            ],
+            title="Tình nồng",
+            artist="Tô Chấn Phong",
+        )
+        self.assertEqual(
+            ranked[0], "https://nhac.vn/bai-hat/tinh-nong-to-chan-phong-sonqmaq"
+        )
+        # Tự động loại bỏ liên khúc khi bài gốc không phải liên khúc
+        self.assertTrue(all("lien-khuc" not in u for u in ranked))
+
+    def test_ai_judge_blocks_hallucination_not_matching_any_source(self):
+        fake_hallucinated = "\n".join(f"Câu bịa hoàn toàn không có trên web dòng {i}" for i in range(10))
+        reply = lw.json.dumps(
+            {
+                "status": "verified",
+                "selected_candidate_ids": [0],
+                "reason": "hallucinated",
+                "lyrics": fake_hallucinated,
+            },
+            ensure_ascii=False,
+        )
+        fake_client = mock.MagicMock()
+        fake_client.chat.completions.create.return_value.choices = [
+            mock.MagicMock(message=mock.MagicMock(content=reply))
+        ]
+        with mock.patch.object(lw, "_ai_client", return_value=(fake_client, "gpt-4.1")):
+            curated = lw.ai_curate_candidates(
+                [lw.LyricsCandidate(self.TINH_NONG_CLEAN, "https://nhac.vn/bai-hat/tinh-nong-sonqmaq", 48)],
+                "Tình nồng",
+                "Tô Chấn Phong",
+                log=lambda _m: None,
+            )
+        self.assertIsNone(curated)
+
+    def test_clean_lyrics_lookup_meta_ignores_youtube_channel_pollution(self):
+        from backend.cover import nct_jobs
+
+        title, artist = nct_jobs._clean_lyrics_lookup_meta(
+            "Tình nồng - Tô Chấn Phong",
+            {"title": "Tình Nồng   Tô Chấn Phong", "artist": "manhhakien"},
+        )
+        self.assertEqual((title, artist), ("Tình nồng", "Tô Chấn Phong"))
+
+
 if __name__ == "__main__":
     unittest.main()

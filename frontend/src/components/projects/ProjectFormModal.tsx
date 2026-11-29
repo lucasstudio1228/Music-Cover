@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type {
-  CastMode, FootageSceneMode, IntroMode, MixSetCreate, Project, ProjectCreate, ProjectKind,
+  AiSongsCreate, CastMode, FootageSceneMode, IntroMode, MixSetCreate, Project, ProjectCreate, ProjectKind,
 } from '../../types';
 import { useBatchStyles } from '../../api/projects';
 import { useChannelMappings, useChannelLooks, type ChannelMapping } from '../../api/youtube';
@@ -19,6 +19,8 @@ interface Props {
   /** Bỏ qua → không hiện chế độ Mix Set (vd khi đang sửa project).
    *  autoRun=false → «Chỉ tạo, tôi tự chạy»: tạo sẵn project + bài, không chạy gì. */
   onSubmitBatch?: (data: MixSetCreate, opts: { autoRun: boolean }) => void;
+  /** «🤖 Sáng tác bài mới bằng ChatGPT». autoRun=false → ChatGPT chỉ viết lời rồi dừng. */
+  onSubmitAi?: (data: AiSongsCreate, opts: { autoRun: boolean }) => void;
   onClose: () => void;
 }
 
@@ -143,6 +145,7 @@ export default function ProjectFormModal({
   batchError,
   onSubmit,
   onSubmitBatch,
+  onSubmitAi,
   onClose,
 }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
@@ -151,15 +154,19 @@ export default function ProjectFormModal({
 
   // ── Tạo từ danh sách: '' = tạo tay 1 project; 'mixset' = cả danh sách → 1
   //    project Mix Set; 'single' = mỗi bài → 1 project Track lẻ ──
-  const [listMode, setListMode] = useState<'' | ProjectKind>('');
+  //    'ai' = ChatGPT sáng tác bài MỚI từ chủ đề (mỗi bài 1 Track lẻ, Suno tạo từ đầu).
+  const [listMode, setListMode] = useState<'' | ProjectKind | 'ai'>('');
+  const [aiCount, setAiCount] = useState(1);
   // «📂 Project từ bài cover có sẵn»: tạo 1 project rồi mở chỗ kéo thả file cover.
   const [ownMode, setOwnMode] = useState(false);
   // Tạo từ danh sách: true = tạo & chạy tự động; false = chỉ tạo, tôi tự chạy.
   const [runAuto, setRunAuto] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const batchMode = listMode !== '';
-  const singles = listMode === 'single';
-  const listLabel = singles ? 'Track lẻ' : 'Mix Set';
+  const aiMode = listMode === 'ai';
+  // Bài ChatGPT sáng tác cũng là Track lẻ (mỗi bài 1 project, ảnh bìa + video riêng).
+  const singles = listMode === 'single' || aiMode;
+  const listLabel = aiMode ? 'bài mới ChatGPT' : singles ? 'Track lẻ' : 'Mix Set';
   // Nhóm (thư mục media/Mix Set | media/Track lẻ) của project tạo tay / đang sửa.
   const [kind, setKind] = useState<ProjectKind>(initial?.kind ?? 'mixset');
   const [songFile, setSongFile] = useState<File | null>(null);
@@ -202,7 +209,8 @@ export default function ProjectFormModal({
   const isEdit = Boolean(initial);
   const canBatch = !isEdit && Boolean(onSubmitBatch);
   const styleList = styleData?.styles ?? [];
-  const totalCredits = (songLineCount ?? 0) * 2;
+  const songCount = aiMode ? aiCount : songLineCount;
+  const totalCredits = (songCount ?? 0) * 2;
   const channelStyles = [...new Set((mappings ?? []).map((m) => m.music_style))];
   const channelLines = (mappings ?? []).map((m) => m.music_line ?? '');
   const instrumentChanged = isEdit && instrument.trim() !== (initial?.instrument ?? '');
@@ -406,10 +414,28 @@ export default function ProjectFormModal({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (aiMode) {
+      if (!batchReady || !onSubmitAi) return;
+      onSubmitAi({
+        theme: theme.trim(),
+        count: aiCount,
+        music_style: musicStyle.trim(),
+        music_line: musicLine.trim(),
+        channel_id: chosenIdOrNull,
+        video_style: videoStyle,
+        creative_instrument: creativeInstrument,
+        intro_mode: introMode,
+        cast_mode: castMode,
+        footage_scene_mode: footageSceneMode,
+        audio_only: audioOnly,
+        auto_run: runAuto,
+      }, { autoRun: runAuto });
+      return;
+    }
     if (batchMode) {
       if (!batchReady || !onSubmitBatch) return;
       onSubmitBatch({
-        kind: listMode,
+        kind: listMode as ProjectKind,
         name: singles ? '' : name.trim(),
         song_file: songFile!,
         music_style: musicStyle.trim(),
@@ -447,9 +473,11 @@ export default function ProjectFormModal({
     'w-full rounded-lg border border-white/10 bg-background px-3 py-2 text-sm text-white outline-none focus:border-accent';
   const labelCls = 'mb-1 block text-xs font-medium text-gray-400';
 
-  const batchReady = Boolean(
-    (singles || name.trim()) && musicStyle.trim() && songFile && !songFileError && (confirmed || !runAuto)
-  );
+  const batchReady = aiMode
+    ? Boolean(theme.trim() && musicStyle.trim() && aiCount >= 1 && aiCount <= 20 && (confirmed || !runAuto))
+    : Boolean(
+        (singles || name.trim()) && musicStyle.trim() && songFile && !songFileError && (confirmed || !runAuto)
+      );
 
   async function chooseSongFile(file: File | null) {
     setSongFile(file);
@@ -488,6 +516,9 @@ export default function ProjectFormModal({
               ['own', '📂 Project từ bài cover có sẵn — kéo thả file cover, tự master + ghép lời'],
               ['mixset', '🎼 Mix Set — cả danh sách bài ghép thành 1 video dài'],
               ['single', '🎵 Track lẻ — mỗi bài trong danh sách thành 1 project, ảnh bìa + video riêng'],
+              ...(onSubmitAi
+                ? [['ai', '🤖 Sáng tác bài mới bằng ChatGPT — viết lời theo luật vần, tự chọn Styles / tên bài / giọng / thông số Suno'] as const]
+                : []),
             ] as const).map(([value, label]) => (
               <label key={value} className="flex items-start gap-2">
                 <input
@@ -622,7 +653,10 @@ export default function ProjectFormModal({
                 <span>
                   ✍️ <b>Chỉ tạo, tôi tự chạy</b>
                   <span className="block text-xs text-gray-500">
-                    Tạo sẵn project và danh sách bài, <b>chưa chạy gì, chưa tốn credit</b>. Bạn
+                    {aiMode
+                      ? <>ChatGPT lên ý tưởng và <b>viết sẵn lời</b> cho từng bài rồi dừng — <b>chưa
+                          chạy Suno, chưa tốn credit Suno</b>. Bạn xem/sửa lời rồi </>
+                      : <>Tạo sẵn project và danh sách bài, <b>chưa chạy gì, chưa tốn credit</b>. Bạn </>}
                     tự bấm từng bước, hoặc bấm <b>Auto chỉ audio</b> / <b>Auto audio + video</b> ở thanh dưới cùng khi muốn.
                   </span>
                 </span>
@@ -630,10 +664,14 @@ export default function ProjectFormModal({
               {/* 2026-11-25: «chỉ audio» là lựa chọn hiện thẳng, không giấu sau
                   «Tạo & chạy tự động» nữa. */}
               {([
-                [true, '🎧', 'Tạo & chạy auto chỉ audio', singles
+                [true, '🎧', 'Tạo & chạy auto chỉ audio', aiMode
+                  ? 'ChatGPT viết lời → Suno tạo bài mới → master → AI căn lời (.srt) từng bài rồi dừng. Không dựng video (dùng credit Suno).'
+                  : singles
                   ? 'Tạo xong tool tự làm Cover → master → AI căn lời (.srt) từng bài rồi dừng. Không dựng video (dùng credit Suno).'
                   : 'Tạo xong tool tự làm Cover → master → AI căn lời → ghép mix (.wav + .srt) rồi dừng. Không dựng video (dùng credit Suno).'],
-                [false, '🚀', 'Tạo & chạy auto audio + video', singles
+                [false, '🚀', 'Tạo & chạy auto audio + video', aiMode
+                  ? 'ChatGPT viết lời → Suno tạo bài mới → master → dựng video → lưu nháp YouTube (dùng credit Suno).'
+                  : singles
                   ? 'Cover → master → dựng video → lưu nháp YouTube (dùng credit Suno).'
                   : 'Cover → master → ghép mix → dựng video → lưu nháp YouTube (dùng credit Suno).'],
               ] as const).map(([onlyAudio, icon, label, hint]) => (
@@ -652,7 +690,16 @@ export default function ProjectFormModal({
                 </label>
               ))}
             </div>
-            {singles ? (
+            {aiMode ? (
+              <p className="rounded-lg border border-white/10 bg-background px-3 py-2 text-xs text-gray-400">
+                Không cần bài gốc. ChatGPT lên <b>ý tưởng + tên bài</b> cho từng bài theo chủ đề của
+                bạn, rồi viết lời theo <b>luật vần, thanh bằng–trắc, số chữ mỗi câu và cấu trúc
+                Verse / Pre-Chorus / Chorus / Bridge</b>, tự soát lỗi và sửa lại một lượt. Sau đó AI
+                chọn <b>Styles, giọng Nam/Nữ và thanh trượt Suno</b>; Suno <b>tạo bài mới từ đầu</b>
+                (không Cover). Các bước sau chạy như Track lẻ bình thường: master → căn lời → video →
+                lưu nháp YouTube. Mỗi bài là <b>một project Track lẻ</b> trong <b>media/Track lẻ/</b>.
+              </p>
+            ) : singles ? (
               <p className="rounded-lg border border-white/10 bg-background px-3 py-2 text-xs text-gray-400">
                 Mỗi dòng trong file thành <b>một project Track lẻ riêng</b> (tên project = dòng
                 đó), lưu trong thư mục <b>media/Track lẻ/</b>. Mỗi bài có <b>ảnh bìa + video
@@ -682,6 +729,35 @@ export default function ProjectFormModal({
               </div>
             )}
 
+            {aiMode ? (
+              <div className="space-y-3">
+                <div>
+                  <label className={labelCls}>Chủ đề / ý tưởng bài hát *</label>
+                  <textarea
+                    className={inputCls}
+                    rows={3}
+                    value={theme}
+                    onChange={(e) => setTheme(e.target.value)}
+                    placeholder="vd: chàng trai đứng đợi người yêu cũ dưới mưa ở ga tàu, tiếc nuối nhưng chúc cô ấy hạnh phúc"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">
+                    Càng cụ thể (nhân vật, bối cảnh, cảm xúc) thì lời càng hay. Nhiều bài → ChatGPT
+                    chia mỗi bài một góc nhìn / câu chuyện khác nhau, không trùng tên.
+                  </p>
+                </div>
+                <div>
+                  <label className={labelCls}>Số bài cần sáng tác (1–20) *</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    className={inputCls}
+                    value={aiCount}
+                    onChange={(e) => setAiCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                  />
+                </div>
+              </div>
+            ) : (
             <div>
               <label className={labelCls}>Danh sách bài hát (Word, Excel hoặc .txt) *</label>
               <label
@@ -716,6 +792,7 @@ export default function ProjectFormModal({
               </p>
               {songFileError && <p className="mt-1 text-xs text-red-300">{songFileError}</p>}
             </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -746,7 +823,7 @@ export default function ProjectFormModal({
 
             {modeSelects(`(${listLabel})`)}
 
-            <div>
+            {!aiMode && <div>
               <label className={labelCls}>
                 {singles
                   ? 'Chủ đề chung (tuỳ chọn — để trống thì AI vẽ theo tên từng bài)'
@@ -758,7 +835,7 @@ export default function ProjectFormModal({
                 onChange={(e) => setTheme(e.target.value)}
                 placeholder="vd: tình đầu tuổi học trò, mưa đêm, chia tay…"
               />
-            </div>
+            </div>}
 
             <div>
               <label className="flex items-start gap-2 text-sm text-gray-200">
@@ -781,7 +858,7 @@ export default function ProjectFormModal({
             {runAuto && <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5">
               <p className="text-sm font-medium text-amber-200">
                 ⚠️ Đây là quy trình LIVE, sẽ dùng credit Suno cho từng bài
-                {songLineCount != null ? ` (khoảng ${totalCredits} bản cover đầu ra)` : ''}.
+                {songCount != null ? ` (khoảng ${totalCredits} bản ${aiMode ? 'nhạc' : 'cover'} đầu ra)` : ''}.
               </p>
               <p className="mt-1 text-xs text-amber-200/80">
                 Tool xử lý tuần tự và <b>không</b> tự mua thêm credit. Khi thiếu đăng nhập,
@@ -794,7 +871,9 @@ export default function ProjectFormModal({
                   checked={confirmed}
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />
-                Tôi hiểu và xác nhận chạy {singles
+                Tôi hiểu và xác nhận chạy {aiMode
+                  ? `${aiCount} bài mới ChatGPT sáng tác`
+                  : singles
                   ? `${songLineCount ?? 'các'} Track lẻ này`
                   : 'Mix Set này'}.
               </label>
@@ -827,7 +906,11 @@ export default function ProjectFormModal({
           >
             {batchMode
               ? batchSaving
-                ? `Đang tạo ${listLabel}…`
+                ? aiMode ? 'ChatGPT đang lên ý tưởng…' : `Đang tạo ${listLabel}…`
+                : aiMode
+                  ? !runAuto
+                    ? `🤖 Sáng tác lời ${aiCount} bài (chưa chạy Suno)`
+                    : `🤖 Sáng tác & chạy ${aiCount} bài${audioOnly ? ' (chỉ audio)' : ''}`
                 : !runAuto
                   ? singles ? '🎵 Tạo Track lẻ (chưa chạy)' : '🎼 Tạo Mix Set (chưa chạy)'
                   : singles

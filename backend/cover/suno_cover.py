@@ -1402,12 +1402,19 @@ class CoverDriver(SunoDriver):
         self._log(f"Tên bài: {title}")
         return True
 
-    def fill_song_lyrics(self, text: str) -> None:
+    def fill_song_lyrics(self, text: str, natural: bool = False) -> None:
         """Điền LỜI BÀI HÁT (khác fill_lyrics của tool cũ chỉ cho thẻ cấu trúc).
         Giữ nguyên dấu cách tiếng Anh trong các dòng thẻ ``[...]`` của AI Music Director,
-        và thay mọi dấu cách trên dòng lời hát ngoài ``[...]`` bằng «_»."""
-        from .suno_lyrics import prepare_lyrics_for_suno_box
-        text = prepare_lyrics_for_suno_box(text or "")
+        và thay mọi dấu cách trên dòng lời hát ngoài ``[...]`` bằng «_».
+
+        ``natural=True`` (bài mới do ChatGPT sáng tác): điền đúng lời tự nhiên, có
+        dấu cách bình thường, không đổi sang «_»."""
+        if natural:
+            from .lyrics import strip_lyrics_header
+            text = strip_lyrics_header(text or "").strip()
+        else:
+            from .suno_lyrics import prepare_lyrics_for_suno_box
+            text = prepare_lyrics_for_suno_box(text or "")
         if not text:
             raise SunoError("Bài chưa có lời — dán lời ở tab ① trước.")
         if len(text) > LYRICS_LIMIT:
@@ -2874,6 +2881,55 @@ class CoverDriver(SunoDriver):
             raise self._ui_changed("Form rời chế độ Cover sau khi chỉnh — KHÔNG Create.",
                                    "lost_cover_mode")
         self.save_debug("form_ready")
+        return credits
+
+    def prepare_original(self, title: str, lyrics: str, gender: str,
+                         min_credits: int, *, styles: str = "",
+                         exclusions: Optional[str] = None,
+                         sliders: Optional[dict] = None,
+                         max_mode: Optional[bool] = None) -> Optional[int]:
+        """Điền form Create cho BÀI MỚI (lời ChatGPT sáng tác): không upload bài
+        gốc, không Song Editor, không Cover — chỉ Styles + Title + Lyrics +
+        thông số. Không bấm Create (suno_jobs tự bấm như workflow thường)."""
+        self.open_create_page()
+        credits = self.read_credits()
+        if credits is not None and credits < min_credits:
+            from backend.video.suno_driver import SunoBudgetError
+            raise SunoBudgetError(
+                f"Suno chỉ còn {credits} credit (mỗi bài cần ~{min_credits}). "
+                "Tool không tự mua thêm — nạp/chờ credit rồi chạy lại.")
+        self._prepare_create_form()
+        if self.cover_ready():
+            raise self._ui_changed(
+                "Form Create vẫn còn đính file audio (chế độ Cover) — bài mới phải "
+                "tạo từ đầu, tool KHÔNG bấm Create.", "original_has_audio")
+        self.select_model(COVER_MODEL, allow_fallback=False)
+        if not (styles or "").strip():
+            raise SunoError("Chưa có Styles cho bài mới — không Create.")
+        self.fill_styles(styles)
+        self.fill_title(title)
+        self.fill_song_lyrics(lyrics, natural=True)
+        self.ensure_more_options()
+        effective_exclusions = COVER_EXCLUSIONS if exclusions is None else exclusions.strip()
+        self.fill_exclusions(effective_exclusions)
+        if gender in ("male", "female"):
+            self.set_vocal_gender(gender)
+        else:
+            self._log("Chưa biết giọng nam/nữ — để Suno tự chọn.")
+        self.set_max_mode(True if max_mode is None else bool(max_mode))
+        effective_sliders = {k: v for k, v in COVER_SLIDERS.items()
+                             if k != "audio_influence"}
+        if sliders:
+            for k, v in sliders.items():
+                if k in effective_sliders and v is not None:
+                    effective_sliders[k] = int(v)
+        self.set_creative_sliders(effective_sliders)
+        self.check_rejection()
+        if self.cover_ready():
+            raise self._ui_changed(
+                "Form bị chuyển sang chế độ Cover khi điền bài mới — KHÔNG Create.",
+                "original_became_cover")
+        self.save_debug("form_ready_original")
         return credits
 
     def fill_exclusions(self, exclusions: str) -> None:

@@ -2,7 +2,11 @@
 import unittest
 import unicodedata
 
-from backend.cover.suno_lyrics import normalize_for_suno as norm
+from backend.cover.suno_lyrics import (
+    has_unconverted_initial_ch,
+    normalize_for_suno as norm,
+    replace_initial_ch_with_tr,
+)
 
 
 class LabelTests(unittest.TestCase):
@@ -50,7 +54,7 @@ class CharacterTests(unittest.TestCase):
 class PunctuationTests(unittest.TestCase):
     def test_spacing_and_merging(self):
         self.assertEqual(norm("em ơi ,anh đây..,  về đi !!"), "em_ơi,_anh_đây._về_đi!")
-        self.assertEqual(norm("chờ em ... mãi ,, mãi"), "chờ_em…_mãi,_mãi")
+        self.assertEqual(norm("chờ em ... mãi ,, mãi"), "trờ_em…_mãi,_mãi")
         self.assertEqual(norm("thật sao ?!"), "thật_sao?!")
 
     def test_ellipsis_kept(self):
@@ -63,17 +67,17 @@ class PunctuationTests(unittest.TestCase):
 class LineAndParagraphTests(unittest.TestCase):
     def test_long_line_split_at_middle_comma(self):
         raw = "dù cho mưa rơi ướt áo vai gầy, và đêm nay lạnh lẽo quá em ơi"
-        self.assertEqual(norm(raw), "dù_cho_mưa_rơi_ướt_áo_vai_gầy\nvà_đêm_nay_lạnh_lẽo_quá_em_ơi")
+        self.assertEqual(norm(raw), "dù_tro_mưa_rơi_ướt_áo_vai_gầy\nvà_đêm_nay_lạnh_lẽo_quá_em_ơi")
 
     def test_short_or_commaless_lines_not_split(self):
         short = "anh đi, em về"
         self.assertEqual(norm(short), "anh_đi,_em_về")
         long_no_comma = "dù cho mưa rơi ướt áo vai gầy và đêm nay lạnh lẽo quá em ơi"
-        self.assertEqual(norm(long_no_comma), long_no_comma.replace(" ", "_"))
+        self.assertEqual(norm(long_no_comma), long_no_comma.replace("cho", "tro").replace(" ", "_"))
 
     def test_comma_near_edge_not_used(self):
         raw = "ừ, dù cho mưa rơi ướt áo vai gầy và đêm nay lạnh lẽo quá em ơi"
-        self.assertEqual(norm(raw), raw.replace(" ", "_"))
+        self.assertEqual(norm(raw), raw.replace("cho", "tro").replace(" ", "_"))
 
     def test_exactly_one_blank_line_between_paragraphs(self):
         raw = "\n\n  Câu một  \n\n\n\nCâu   hai\n \n\t\nCâu ba\n\n"
@@ -88,6 +92,33 @@ class LineAndParagraphTests(unittest.TestCase):
         once = norm(plain)
         self.assertEqual(once, "Anh_đi_tìm_em,_giữa_phố\n\nĐừng_buồn")
         self.assertEqual(norm(once), once)
+
+
+class PhoneticChToTrTests(unittest.TestCase):
+    """Quy tắc phát âm Suno: đổi phụ âm đầu «ch-» → «tr-», giữ nguyên âm cuối «-ch» và tiếng Anh."""
+
+    def test_initial_ch_converted_preserving_case_and_final_ch_intact(self):
+        raw = "Chiều xuống anh chờ em, CHẲNG ngại xa cách, chích chòe trách chi chuyện chúng mình"
+        converted = replace_initial_ch_with_tr(raw)
+        self.assertEqual(
+            converted,
+            "Triều xuống anh trờ em, TRẲNG ngại xa cách, trích tròe trách tri truyện trúng mình",
+        )
+        self.assertFalse(has_unconverted_initial_ch(converted))
+        self.assertTrue(has_unconverted_initial_ch(raw))
+
+    def test_english_words_not_corrupted(self):
+        eng = "Chorus change child check cheap cheat choice chair"
+        self.assertEqual(replace_initial_ch_with_tr(eng), eng)
+        self.assertFalse(has_unconverted_initial_ch(eng))
+
+    def test_works_with_underscored_lines(self):
+        line = "Chiều_xuống_em_vẫn_ngóng_chờ,_xa_cách_muôn_trùng"
+        self.assertTrue(has_unconverted_initial_ch(line))
+        self.assertEqual(
+            replace_initial_ch_with_tr(line),
+            "Triều_xuống_em_vẫn_ngóng_trờ,_xa_cách_muôn_trùng",
+        )
 
 
 if __name__ == "__main__":

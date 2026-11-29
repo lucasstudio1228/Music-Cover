@@ -282,6 +282,32 @@ async def create_singles(
         raise HTTPException(422, str(exc)) from exc
 
 
+@router.post("/ai-songs", response_model=BatchRunResponse)
+def create_ai_songs(
+    theme: str = Form(...), count: int = Form(1),
+    music_style: str = Form(...), music_line: str = Form(""),
+    channel_id: int | None = Form(None), video_style: str = Form("channel"),
+    intro_mode: str = Form("thumbnail"), cast_mode: str = Form("character_pet"),
+    footage_scene_mode: str = Form("auto"),
+    creative_instrument: bool = Form(True),
+    audio_only: bool = Form(False),
+    auto_run: bool = Form(True),
+):
+    """«Sáng tác bằng ChatGPT»: chủ đề → N bài mới (mỗi bài 1 project Track lẻ).
+    auto_run=False: chỉ viết lời + tên bài, không chạy Suno."""
+    from backend import batch_service
+    try:
+        return batch_service.create_ai_songs(
+            count=count, theme=theme, music_style=music_style,
+            video_style=video_style, music_line=music_line, channel_id=channel_id,
+            intro_mode=intro_mode, cast_mode=cast_mode,
+            footage_scene_mode=footage_scene_mode,
+            creative_instrument=creative_instrument, audio_only=audio_only,
+            auto_run=auto_run)
+    except (RuntimeError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/from-list")
 async def create_from_list(
     file: UploadFile = File(...), kind: str = Form("mixset"), name: str = Form(""),

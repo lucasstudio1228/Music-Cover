@@ -977,6 +977,12 @@ def _suno_missing(src: SourceSong) -> Optional[str]:
     """Lý do bài chưa làm được trên Suno (None = đủ file bài gốc + lời)."""
     if src.status == "skipped_no_lyrics":
         return "Bài không tìm được lyrics đã bị loại khỏi quy trình Suno Cover."
+    if src.status == "ai_original":
+        # Bài mới ChatGPT sáng tác: không có bài gốc/tempo, chỉ cần lời.
+        if not (src.lyrics_text or "").strip():
+            return ("ChatGPT chưa viết xong lời cho bài này — bấm «🎧 Chạy tự động» "
+                    "để tool viết lời rồi làm trên Suno.")
+        return None
     no_file = not (src.file_path and Path(src.file_path).exists())
     no_lyrics = not src.lyrics_text.strip()
     if no_file and no_lyrics:
