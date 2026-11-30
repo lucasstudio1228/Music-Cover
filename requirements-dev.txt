@@ -1,0 +1,2 @@
+# Chỉ dùng để chạy test (không cần cho tool chạy).
+pytest==9.2.0

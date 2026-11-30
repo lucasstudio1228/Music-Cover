@@ -348,7 +348,8 @@ class CustomLookThumbnailTests(TempDb):
         style = L.LOOKS["bright"]["styles"][0]
         key = L.create_custom_look("Thumb riêng", base="cinematic", styles=[style],
                                    signature="pastel dawn haze")
-        rec = tr.choose_recipe(7, look_key=key, channel="map1", style_key=style,
+        # Kênh riêng: «map1» đã bị test khác khoá font của look khác (1 kênh = 1 font).
+        rec = tr.choose_recipe(7, look_key=key, channel="map_custom_sig", style_key=style,
                                rng=random.Random(3), history=[])
         self.assertEqual(rec["look"], key)
         base = L.LOOKS["cinematic"]

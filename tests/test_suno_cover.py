@@ -672,6 +672,10 @@ class JobTests(_Base):
                                     "Vietnamese pronunciation, preserve lyrics exactly",
                                     "fallback:test")),
                   mock.patch.object(suno_jobs, "DOWNLOAD_PASSES", 2),
+                  # Không bao giờ gọi OpenAI thật trong test (.env có key thật):
+                  # AI Music Director dùng bộ dựng cục bộ.
+                  mock.patch("backend.core_bridge.get_api_config_from_db",
+                             return_value=SimpleNamespace(api_key=None)),
                   mock.patch("backend.video.suno_verify.verify_wav", return_value=ok)):
             p.start()
             self.addCleanup(p.stop)
@@ -737,8 +741,8 @@ class JobTests(_Base):
         generate.assert_not_called()
         guarded = FakeDriver.last.prepared_styles
         self.assertTrue(guarded.startswith(cached))
-        self.assertIn("continuous dominant lead singing", guarded)
-        self.assertIn("no instrumental solos", guarded)
+        self.assertIn("continuous vocal melody throughout", guarded)   # thẻ v10
+        self.assertIn("no instrumental solo", guarded)
         self.assertFalse(self._get(sid).suno_preserve_style)
 
     def test_saved_ids_only_download(self):
@@ -805,7 +809,8 @@ class JobTests(_Base):
     def test_missing_original_never_opens_form(self):
         sid = self._source(original=False)
         self._run(sid)
-        self.assertEqual(FakeDriver.last.calls, [])
+        # Dừng trước cả khi mở trình duyệt (không tạo driver) hoặc chưa làm gì.
+        self.assertIn(FakeDriver.last and FakeDriver.last.calls, (None, []))
         src = self._get(sid)
         self.assertEqual(src.suno_status, "failed")
         self.assertIn("file bài gốc", src.suno_error)
@@ -815,7 +820,7 @@ class JobTests(_Base):
         with mock.patch.object(suno_jobs, "_transform_lyrics_isolated") as transform:
             self._run(sid)
         transform.assert_not_called()
-        self.assertEqual(FakeDriver.last.calls, [])
+        self.assertIn(FakeDriver.last and FakeDriver.last.calls, (None, []))
         src = self._get(sid)
         self.assertEqual(src.suno_status, "failed")
         self.assertIn("chưa có lời", src.suno_error.lower())
@@ -910,7 +915,7 @@ class DriverTests(unittest.TestCase):
             "open_create_page", "read_credits", "select_advanced_mode", "clear_form",
             "ensure_more_options", "ensure_duration_auto", "prepare_editor_source",
             "_remix_cover_from_library", "_settle", "select_model", "fill_styles", "fill_title",
-            "fill_song_lyrics", "set_vocal_gender", "set_max_mode",
+            "fill_song_lyrics", "fill_exclusions", "set_vocal_gender", "set_max_mode",
             "set_creative_sliders", "check_rejection", "cover_ready", "save_debug")
         for name in names:
             setattr(drv, name, mock.MagicMock())
@@ -929,7 +934,9 @@ class DriverTests(unittest.TestCase):
                                     styles="Vietnamese ballad")
 
         self.assertEqual(credits, 100)
-        drv.prepare_editor_source.assert_called_once_with(Path("adjusted.wav"), 25)
+        # Editor nhận kèm lời + Styles để Suno dựng đúng cấu trúc bài.
+        drv.prepare_editor_source.assert_called_once_with(
+            Path("adjusted.wav"), 25, lyrics="Câu 1", styles="Vietnamese ballad")
         drv._remix_cover_from_library.assert_called_once_with(
             "11111111-1111-1111-1111-111111111111")
         drv.fill_title.assert_called_once_with("Tên bài")
@@ -993,6 +1000,8 @@ class DriverTests(unittest.TestCase):
 
         class StepperPage(FakePage):
             def evaluate(self, js, arg=None):
+                if js == suno_cover._JS_MARK_EDITOR_TEMPO_GEAR:
+                    return None                   # Tempo không bị khoá bánh răng
                 return {"value": state["value"], "down": "-", "up": "+"}
 
             def locator(self, selector):

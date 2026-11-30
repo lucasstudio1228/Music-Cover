@@ -1285,3 +1285,33 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
   - **Phải khởi động lại tool ngay** (cổng 8100 còn chạy code cũ, không thấy thư mục tháng).
   - Sau khi mở lại, bấm «📁 Sắp xếp thư mục theo tháng» một lần để dời nốt #90–#94.
   - Thư mục rác `media/Bai Test (#1)` (8 KB, không có project) và `media/muse_live_debug.png` vẫn còn. Có thể dọn bằng «Dọn dữ liệu thừa».
+
+## 2026-11-30 10:19 — Sửa hết test lỗi (20 test) + chặn test gọi OpenAI thật
+
+- **Yêu cầu:** «cho chạy chấp nhận tốn token để sửa hết lỗi… giám sát chặt chẽ… bảo đảm kết quả cuối cùng hiệu quả nhất».
+- **Nguyên nhân:** xem từng traceback. Code các phần này đã được đổi có chủ đích ở các lượt trước, còn test chưa cập nhật theo. Không có lỗi nào trong code chạy thật.
+  1. `test_suno_cover` (14 test): Suno job giờ chạy «AI Music Director» trước khi mở trình duyệt. Test không chặn cấu hình API nên `get_api_config_from_db` rơi về `.env` và **gọi OpenAI thật bằng key thật** (tốn tiền, nhận lỗi 404), rồi job hỏng trước khi tới driver giả.
+     - 2 test: code giờ dừng trước cả khi mở trình duyệt nếu thiếu file gốc hoặc thiếu lời, nên không có driver giả nào được tạo.
+     - 1 test: thẻ Styles đổi sang bản v10 «continuous vocal melody throughout».
+     - 1 test: `prepare_cover` có thêm bước `fill_exclusions`.
+     - 1 test: Editor giờ nhận thêm lyrics và styles.
+     - 1 test: trang giả trả cùng dữ liệu cho mọi câu JS nên code tưởng Tempo bị khoá bánh răng.
+  2. `test_mixset_create` (3 test): sau lần sửa lỗi BatchRun #13, bài còn «queued» (chưa tải) không còn bị tính là thiếu lời. Test vẫn đòi đếm bài chưa tải là thiếu lời.
+  3. `test_channel_look_custom` (1 test): kênh «map1» đã bị test trước khoá font của look khác (đúng thiết kế: 1 kênh = 1 font). Test phụ thuộc thứ tự chạy.
+  4. `test_audio_tempo_master_tool`, `test_suno_wav_downloader`: viết theo kiểu pytest nhưng máy chưa cài pytest.
+- **File đã đổi** (chỉ test, không đụng code chạy thật; đã sao lưu ở `Trash/backup_fix_tests_20261130/`):
+  - `tests/test_suno_cover.py`:
+    - JobTests chặn `backend.core_bridge.get_api_config_from_db`, trả về không có key, nên Director dùng bộ dựng cục bộ và không gọi mạng.
+    - Cập nhật 5 test theo hành vi mới (đã nêu ở trên).
+  - `tests/test_mixset_create.py`: thêm `_downloaded_without_lyrics`, giả lập «tải xong, không có lời» (status `done`) đúng như luồng thật trước khi kiểm tra thiếu lời. Thêm khẳng định bài chưa tải không bị tính thiếu lời.
+  - `tests/test_channel_look_custom.py`: test dùng kênh riêng `map_custom_sig`.
+  - `requirements-dev.txt` (mới): `pytest==9.2.0`, chỉ dùng chạy test. Đã cài vào `.venv`.
+- **Trước:** toàn bộ test có 6 fail và 14 error. Mỗi lần chạy test, có test gọi OpenAI thật.
+- **Sau:**
+  - Tool chính: unittest đạt **1183/1183** (1 skipped).
+  - Tool chính: pytest đạt 13/13 (`test_audio_tempo_master_tool`, `test_suno_wav_downloader`). Phải dùng `--basetemp` vì thư mục tạm mặc định của pytest trên máy bị chặn quyền.
+  - Log test không còn dòng nào gọi OpenAI.
+  - Cover Audio Tool: unittest đạt 137/137. Cover Audio Tool không có 3 file test này nên không cần gộp.
+- **Kết quả:** xong. Không sửa `suno_wav_downloader.py` hay code tải WAV.
+- **Tồn đọng:**
+  - Chạy pytest trên máy này: thêm `--basetemp="%TEMP%\pt_cover" -p no:cacheprovider`.

@@ -29,6 +29,18 @@ class MixSetFileTests(unittest.TestCase):
         self.assertEqual(2, len(_read_mixset_lines("songs.docx", stream.getvalue())))
 
 
+def _downloaded_without_lyrics(engine) -> None:
+    """Giả lập bước tải nhạc gốc xong nhưng không tìm được lời (status «done»,
+    lyrics trống). Bài còn «queued» thì chưa tính là thiếu lời — tránh lỗi cũ tự
+    bỏ qua cả loạt bài chưa tải (xem AI_CHANGELOG, BatchRun #13)."""
+    with Session(engine) as session:
+        for song in session.exec(select(SourceSong)).all():
+            if not (song.lyrics_text or "").strip():
+                song.status = "done"
+                session.add(song)
+        session.commit()
+
+
 class MixSetCreateTests(unittest.TestCase):
     def test_creates_one_project_and_sources(self):
         self._create_and_check(None, "")
@@ -82,7 +94,10 @@ class MixSetCreateTests(unittest.TestCase):
                 with Session(engine) as session:
                     songs = session.exec(select(SourceSong).order_by(SourceSong.id)).all()
                     songs[0].lyrics_text = "[Verse]\nCo loi"
+                    songs[0].status = "done"
+                    songs[1].status = "done"              # tải xong nhưng không có lời
                     session.add(songs[0])
+                    session.add(songs[1])
                     run = session.exec(select(BatchRun)).one()
                     run.status = "blocked"
                     session.add(run)
@@ -121,6 +136,9 @@ class MixSetCreateTests(unittest.TestCase):
                     music_style="Ballad", music_line="Nhac Viet",
                     video_style="real", **extra)
                 self.assertEqual("interrupted", result["status"])
+                self.assertEqual([], result["missing_lyrics"])     # chưa tải → chưa thiếu
+                _downloaded_without_lyrics(engine)
+                result = batch_service.get_batch(result["batch_key"])
                 self.assertEqual(2, len(result["missing_lyrics"]))
                 with self.assertRaisesRegex(ValueError, "chưa có lyrics"):
                     batch_service.resume_batch(result["batch_key"])
