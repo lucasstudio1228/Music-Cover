@@ -1390,3 +1390,20 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Tồn đọng:**
   - Menu kiểu 2 mới chỉ được kiểm bằng test giả lập, chưa chạy thật trên trình duyệt.
   - Các chỗ vẫn dùng API key: `lyrics_web.py`, `youtube_text.py`, các module video, `batch_ideas`/`prompt_gen`, phần dịch trong route projects/youtube.
+
+## 2026-11-30 12:15 — Sửa lỗi «Sắp xếp thư mục theo tháng» báo Access denied với project vừa làm xong
+- **Yêu cầu:** "lỗi sắp xếp" (kèm ảnh). 5 project Track lẻ #90–#94 vừa xong batch 5/5 đều báo WinError 5 Access is denied.
+- **Nguyên nhân:**
+  - Ngay sau khi tải và xử lý xong bài, Windows Defender, bộ lập chỉ mục hoặc chính tool còn đọc file mới trong vài giây.
+  - `os.rename` thư mục bị từ chối tạm thời, và tool bỏ qua project ngay ở lần thử đầu.
+  - Kiểm tra lại sau đó: không còn file nào bị khoá.
+- **File đã đổi:**
+  - `backend/project_rename.py`: thêm `_rename_dir_retry` (thử lại tối đa khoảng 10 giây khi gặp PermissionError) và `_locked_files` (chỉ ra file đang bị giữ, chỉ mở thử, không sửa gì).
+  - `tests/test_media_month_folders.py`: thêm 2 test.
+- **Trước:** bị từ chối một lần là bỏ qua project, báo chung chung.
+- **Sau:**
+  - Tự thử lại vài lần. Nếu vẫn kẹt thì báo đúng tên file đang bị mở.
+  - Áp dụng cho cả Sắp xếp thư mục, Đổi tên và Đổi loại project.
+- **Kiểm thử:** toàn bộ test tool chính đạt 1205/1205 (1 bỏ qua). Cover Audio Tool đạt 159/159.
+- **Kết quả:** xong. Cần khởi động lại tool rồi bấm lại «Sắp xếp thư mục theo tháng».
+- **Tồn đọng:** không.
