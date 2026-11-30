@@ -1233,3 +1233,55 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Tồn đọng:**
   - Cần khởi động lại tool để dùng bản mới.
   - `tests/test_mixset_create` có 3 test lỗi từ trước. Test này vẫn đòi `missing_lyrics == 2` cho bài đang chờ, trong khi một thay đổi trước đó đã không còn tính bài đang chờ là thiếu lời. Không liên quan đến lần sửa này.
+
+## 2026-11-30 10:05 — Quản lý project theo thời gian: thư mục theo tháng + trang Projects gom nhóm/lọc/tìm
+
+- **Yêu cầu:**
+  - Xếp các project theo thời gian ngay trong tên thư mục để dễ quản lý, và tư vấn cách quản lý. Người dùng chọn «Làm cả 2 phần».
+  - Sau đó: «sắp xếp lại các folder… ngay bây giờ, cả những project cũ».
+- **Nguyên nhân:**
+  - Mọi thư mục project nằm chung một cấp (`media/<nhóm>/<tên> (#id)`), không có ngày.
+  - Trang Projects là một lưới dài, không tìm, không lọc, không gom theo lô hay ngày.
+- **File đã đổi** (cả tool chính lẫn Cover Audio Tool, qua sync):
+  - `backend/video/config.py`:
+    - Bố cục mới `media/<Mix Set|Track lẻ>/<YYYY-MM>/<YYYY-MM-DD tên (#id)>`, lấy ngày tạo theo giờ máy.
+    - Thêm `organized_dir`, `month_folder`, `dated_folder_name`, `renamed_folder_name`, `media_containers`, `find_project_dir` (tìm theo đuôi `(#id)` chính xác: #9 không nhận nhầm #90) và `_project_info`.
+    - `project_dir` vẫn tìm thấy thư mục ở chỗ cũ.
+  - `backend/project_rename.py`:
+    - Thêm `organize_media` để dời thư mục cũ về chỗ mới. Hàm này bỏ qua project đang chạy hoặc bị khoá file, và chạy lại thì không dời gì thêm.
+    - Đổi tên vẫn giữ ngày ở đầu.
+    - Đổi loại project thì dời vào tháng đúng.
+    - Thêm `_replace_paths_in_json`: sau khi dời, sửa đường dẫn cũ → mới trong file .json của project (vd `cover_qc.json`) để khỏi phải đo lại.
+  - `backend/project_cleanup.py` và `backend/storage_maintenance.py`: xoá project và quét «dữ liệu thừa» nhìn được cả thư mục tháng.
+  - `backend/routers/projects.py`: `POST /api/projects/organize-folders`, trả lỗi 409 khi có tác vụ hoặc lô đang chạy.
+  - `frontend/src/api/projects.ts`: `useOrganizeFolders`.
+  - `frontend/src/components/projects/projectGroups.ts` (mới).
+  - `frontend/src/pages/ProjectsPage.tsx`:
+    - Thêm ô tìm kiếm (không cần gõ dấu).
+    - Thêm bộ lọc tình trạng: Đang làm / Làm dở / Lỗi / Xong / Chưa chạy.
+    - Thêm cách xem 📅 Theo ngày / 📦 Theo lô, nhóm bấm thu gọn được, có dòng tóm tắt và nút «Chọn cả nhóm này».
+    - Thêm nút «📁 Sắp xếp thư mục theo tháng».
+  - `frontend/src/components/shared/ConfirmDialog.tsx`: thông báo xuống dòng được.
+  - Test: `tests/test_media_month_folders.py` (mới); sửa `tests/test_cover_singles_batch.py`.
+  - Đã sao lưu `Trash/project_rename.py.*.bak` và `Trash/app.db.before-organize.20261130100356.bak` (DB trước khi dời).
+- **Trước:**
+  - Thư mục project không có ngày và không chia tháng.
+  - Trang Projects chỉ lọc được theo loại.
+- **Sau:**
+  - Project mới tạo thẳng vào `media/<nhóm>/<YYYY-MM>/<YYYY-MM-DD tên (#id)>`.
+  - Trang Projects tìm kiếm, lọc theo tình trạng và gom nhóm theo ngày hoặc theo lô được.
+- **Đã dời thật** (khi tool rảnh, kiểm tra `/api/tasks/active` rỗng và không có lô đang chạy):
+  - 30 project đã sang chỗ mới, DB được sửa đường dẫn.
+  - 5 project #90–#94 bị Windows khoá file (tool đang chạy giữ `_suno.log`), nên vẫn ở chỗ cũ. Tool vẫn tìm thấy chúng.
+  - Project trong Thùng rác không bị dời.
+- **Kiểm thử:**
+  - `test_media_month_folders` và `test_cover_singles_batch` đạt 15/15.
+  - Toàn bộ 1185 test: 6 fail và 14 error, đều ở `test_suno_cover`, `test_mixset_create`, `test_audio_tempo_master_tool` và `test_suno_wav_downloader` (thiếu pytest). Không cái nào đi qua file đã sửa, đều có từ trước.
+  - tsc sạch, build giao diện đạt. Xem thử trang Projects ở cổng 8101: đạt.
+  - Sau khi dời, code mới tìm thấy thư mục của đủ 35/35 project đang dùng.
+  - Đường dẫn trong DB có 281 cái trỏ vào file không tồn tại, nhưng tất cả thuộc project đã ở Thùng rác (file bị xoá từ trước). Không đường dẫn nào hỏng do lần dời này.
+- **Kết quả:** xong.
+- **Tồn đọng:**
+  - **Phải khởi động lại tool ngay** (cổng 8100 còn chạy code cũ, không thấy thư mục tháng).
+  - Sau khi mở lại, bấm «📁 Sắp xếp thư mục theo tháng» một lần để dời nốt #90–#94.
+  - Thư mục rác `media/Bai Test (#1)` (8 KB, không có project) và `media/muse_live_debug.png` vẫn còn. Có thể dọn bằng «Dọn dữ liệu thừa».
