@@ -1206,3 +1206,30 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
   - Cần khởi động lại tool chính để chạy migration M040. Lúc này không có job đang chạy.
   - Chưa chạy thật 1 lô có cài đặt riêng (tốn credit).
   - Ô sửa ở tab ② hiện chỉ đổi nhạc cụ; thể loại / chủ đề / phong cách riêng chỉ xem, chưa sửa được sau khi tạo.
+
+## 2026-11-30 09:50 — Dán thẳng danh sách bài (không cần file)
+- **Yêu cầu:** Ở form tạo lô (Mix Set / Track lẻ) và ô «Mỗi dòng 1 bài» ở tab ①, cho dán chữ trực tiếp thay vì bắt chọn file txt/docx/doc. Đọc được các kiểu dòng «- Tên bài - Ca sĩ», «1. Tên bài - Ca sĩ» và «Tên bài - Ca sĩ».
+- **Nguyên nhân:** Form tạo lô chỉ nhận file. Bộ đọc dòng cũng không bỏ số thứ tự hoặc gạch đầu dòng, nên «1. Bài - Ca sĩ» bị lưu nguyên cả «1.».
+- **File đã đổi** (cả tool chính lẫn Cover Audio Tool):
+  - `backend/song_list.py`: thêm `strip_list_marker`; `read_song_lines` dùng hàm này.
+  - `backend/routers/sources.py`: `parse_lines` dùng `strip_list_marker`.
+  - `frontend/src/components/projects/ProjectFormModal.tsx`: nút chuyển «✍️ Dán chữ / 📄 Chọn file» (mặc định Dán chữ). Ô dán tự đọc thử sau khi ngừng gõ 0,6 giây và bỏ qua kết quả cũ.
+  - `frontend/src/components/cover/SourcePanel.tsx`: thêm gợi ý và ví dụ.
+  - `tests/test_song_list_markers.py` (mới).
+  - Đã sao lưu vào `Trash/backup_dan_danh_sach_20261130/` (ở cả hai tool).
+- **Trước:**
+  - Bắt buộc chọn file.
+  - Bỏ được «- » chỉ khi dòng có dấu cách ngay sau, còn «1. » thì giữ nguyên.
+- **Sau:**
+  - Dán chữ là có danh sách. Tool tự bỏ số thứ tự («1.», «2)», «(3)», «#4.») và gạch đầu dòng («-», «•», «*», «–»…), dòng trống và bài trùng.
+  - Tên bài toàn số vẫn được giữ, ví dụ «3107 - W/n», «1 2 3 4 - Chi Dân», «1.2.3 - X».
+  - Chế độ file vẫn chạy như cũ.
+- **Kiểm thử:**
+  - `unittest` các test `test_song_list_markers` và `test_song_options` đều đạt (9/9) ở cả hai tool.
+  - tsc sạch; build giao diện của cả hai tool đều đạt.
+  - Xem thử trên trình duyệt (cổng 8101): dán 6 dòng → «✓ Đã đọc 4 bài», tên đúng và không còn «1.»/«-» ở đầu.
+  - Có bắt được một lỗi: hook đặt sau `if (!open) return null` làm form trắng màn hình (React #310). Đã chuyển hook lên trước và sửa xong.
+- **Kết quả:** xong. Không tạo lô thật nào khi thử.
+- **Tồn đọng:**
+  - Cần khởi động lại tool để dùng bản mới.
+  - `tests/test_mixset_create` có 3 test lỗi từ trước. Test này vẫn đòi `missing_lyrics == 2` cho bài đang chờ, trong khi một thay đổi trước đó đã không còn tính bài đang chờ là thiếu lời. Không liên quan đến lần sửa này.
