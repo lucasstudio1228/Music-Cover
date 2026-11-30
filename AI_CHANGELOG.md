@@ -1315,3 +1315,50 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Kết quả:** xong. Không sửa `suno_wav_downloader.py` hay code tải WAV.
 - **Tồn đọng:**
   - Chạy pytest trên máy này: thêm `--basetemp="%TEMP%\pt_cover" -p no:cacheprovider`.
+
+## 2026-11-30 11:40 — Phần Suno dùng ChatGPT WEB thay API OpenAI bằng key + luôn chọn model mạnh nhất, suy nghĩ High
+
+- **Yêu cầu:**
+  - «phần Suno phải dùng Chatgpt web chứ không phải API OpenAI bằng key»
+  - «Chatgpt web luôn phải sử dụng model mạnh nhất và chế độ thinking là high»
+- **Nguyên nhân:**
+  - AI Music Director, đoán giọng nam/nữ và «Sáng tác bằng ChatGPT» gọi API OpenAI bằng key (tốn tiền).
+  - Giao diện ChatGPT 11/2026 đã bỏ `data-message-author-role` và nút Dừng cũ, nên bản đọc câu trả lời đầu tiên không thấy lời đáp.
+- **File đã đổi** (sao lưu: `Trash/backup_chatgpt_web_20261130/`; Cover Audio Tool: `Cover Audio Tool/Trash/backup_chatgpt_web_20261130/`):
+  - `backend/cover/chatgpt_web.py` (mới) — phiên ChatGPT web:
+    - Chạy trong cửa sổ trình duyệt riêng của tool (profile `chatgpt`), mỗi câu hỏi mở một chat tạm thời mới.
+    - Mọi lệnh trình duyệt chạy trên luồng riêng, không đụng phiên trình duyệt Suno.
+    - Chưa đăng nhập hoặc gặp xác minh: bật cửa sổ lên, kêu bíp, chờ người dùng tự làm. Tool không bao giờ tự nhập mật khẩu hay bấm captcha.
+    - Đọc câu trả lời qua `data-response-body`; biết đã trả lời xong qua `data-talvt-turn-state="complete"`. Vẫn giữ cách đọc của giao diện cũ.
+    - Mỗi phiên tự chọn model mạnh nhất trong menu, theo `model_score` / `pick_strongest`:
+      - số phiên bản cao nhất thắng; Pro hoặc Thinking được cộng điểm
+      - mini, nano, Instant và model «Leaving…» bị loại
+    - Kéo thanh «Thinking effort» lên mức cao nhất (High). Ghi log «model … · suy nghĩ High».
+    - Không chọn được model thì chỉ cảnh báo, vẫn hỏi tiếp.
+    - Chờ trả lời tối đa 15 phút.
+    - Khi chạy test (unittest/pytest) hoặc đặt `COVER_BLOCK_CHATGPT_WEB=1`: tự chặn, không mở trình duyệt.
+  - `backend/cover/music_director.py`: thêm tham số `ai_ask`. Có `ai_ask` thì hỏi ChatGPT web; web lỗi thì dùng bộ dựng cục bộ (`fallback:web-error`).
+  - `backend/cover/suno_jobs.py`:
+    - Job Suno mở phiên ChatGPT web khi cần lần đầu (lazy), dùng chung cho Director và đoán giọng, đóng trước khi mở Suno.
+    - Bỏ gọi `get_api_config_from_db`.
+    - Chữ ký cache mới là `md:web:`, vẫn nhận `md:ai:` cũ.
+  - `backend/cover/ai_songwriter.py`: «Sáng tác bằng ChatGPT» dùng ChatGPT web. Lỗi web có thông báo rõ (`WEB_UNAVAILABLE`).
+  - `backend/batch_service.py`: lô dừng cả lô khi ChatGPT web không dùng được (không chỉ khi thiếu API key).
+  - Test:
+    - `tests/test_music_director.py`: thêm `ChatGPTWebDirectorTests`, `ChatGPTWebModelTests`; giả phiên web.
+    - `tests/test_ai_songwriter.py`, `tests/test_suno_cover.py`: cập nhật theo hành vi mới.
+- **Trước:** phần Suno gọi API OpenAI bằng key.
+- **Sau:**
+  - Phần Suno hỏi ChatGPT web bằng tài khoản đã đăng nhập trong tool, luôn dùng model mạnh nhất (hiện là GPT-6.2) với mức suy nghĩ High.
+  - Web không dùng được thì Director dùng bộ dựng cục bộ, lần chạy sau thử lại web.
+- **Kiểm thử:**
+  - Chạy thật với ChatGPT: trước khi chạy, cố ý hạ mức suy nghĩ xuống Medium.
+    - Tool tự chọn GPT-6.2 và tự nâng lên High.
+    - Đọc đúng câu trả lời JSON (15 giây) và câu đoán giọng «male» (12 giây).
+  - Tool chính: unittest đạt 1193/1193 (1 skipped).
+  - Cover Audio Tool: toàn bộ unittest đạt 147/147.
+- **Kết quả:** xong. Cần khởi động lại tool để áp dụng.
+- **Tồn đọng:** các chỗ vẫn dùng API key:
+  - SunoPanel «✨ AI viết prompt» (`backend/video/suno_prompt.py`)
+  - `lyrics_web.py`, `youtube_text.py`
+  - các module video

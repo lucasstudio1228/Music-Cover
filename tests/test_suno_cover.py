@@ -676,6 +676,8 @@ class JobTests(_Base):
                   # AI Music Director dùng bộ dựng cục bộ.
                   mock.patch("backend.core_bridge.get_api_config_from_db",
                              return_value=SimpleNamespace(api_key=None)),
+                  # Không mở ChatGPT web thật: AI Music Director dùng bộ dựng cục bộ.
+                  mock.patch.object(suno_jobs, "_open_director_ai", return_value=None),
                   mock.patch("backend.video.suno_verify.verify_wav", return_value=ok)):
             p.start()
             self.addCleanup(p.stop)
