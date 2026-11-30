@@ -1407,3 +1407,28 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Kiểm thử:** toàn bộ test tool chính đạt 1205/1205 (1 bỏ qua). Cover Audio Tool đạt 159/159.
 - **Kết quả:** xong. Cần khởi động lại tool rồi bấm lại «Sắp xếp thư mục theo tháng».
 - **Tồn đọng:** không.
+
+## 2026-11-30 14:30 — Tải bản cover xong, Suno không còn phát nhạc
+- **Yêu cầu:** "đã download 2 bài nhưng ... tool lại ấn play và giữ nguyên ở đấy ... không được ấn play trong Suno" (kèm ảnh trang /song/c5e9c4d2 đang phát).
+- **Nguyên nhân:**
+  - Bộ tải asset (`suno_wav_downloader.py`) phải bấm Play trên trang bài để Suno cấp quyền tải.
+  - Tải xong không ai dừng player, nên bài cuối phát thành tiếng mãi.
+  - Theo yêu cầu cũ, không sửa `suno_wav_downloader.py` và `download_asset_wav`.
+- **File đã đổi:**
+  - `backend/video/suno_driver.py`: thêm `mute_player` và `stop_player`.
+    - Có init-script tắt tiếng mọi lệnh play() khi cờ sessionStorage bật.
+    - `stop_player` gỡ cờ, pause mọi audio/video, và chỉ bấm nút khi Suno đang hiện «Pause».
+  - `backend/cover/suno_jobs.py`: thêm `_call_quiet`. `_download_all` tắt tiếng trước mỗi lượt tải và dừng player trong finally.
+  - `tests/test_suno_cover.py`: thêm 1 test.
+- **Trước:** tải xong 2 bản, trang Suno vẫn phát bài thành tiếng.
+- **Sau:**
+  - Trong lúc tải, player bị tắt tiếng. Tải xong (kể cả khi lỗi), nhạc được dừng hẳn.
+  - Trình duyệt vẫn giữ mở cho bài tiếp theo.
+  - Sau đó người dùng tự bấm Play thì vẫn có tiếng.
+- **Kiểm thử:**
+  - `Trash/check_mute_js.py`: trình duyệt ẩn với trang giả, có goto, reload và bấm Play. Kết quả: lúc tải muted, sau khi dừng paused và cờ đã gỡ, người dùng bấm lại thì không bị tắt tiếng.
+  - Toàn bộ test tool chính đạt 1206/1206 (1 bỏ qua). Cover Audio Tool đạt 229/229.
+- **Kết quả:** xong. Cần khởi động lại tool khi không còn job chạy (lúc sửa đang có lô #95 chạy nên chưa khởi động lại).
+- **Tồn đọng:**
+  - Bộ tải vẫn phải "kích" player một lần để Suno cấp quyền (không sửa file đó). Vì vậy lượt nghe của bài trên Suno vẫn có thể tăng 1.
+  - Chưa chạy thật trên Suno.

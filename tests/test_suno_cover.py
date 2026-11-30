@@ -53,6 +53,41 @@ class DownloadRecoveryTests(unittest.TestCase):
             self.assertEqual(len(files), 2)
             self.assertTrue(all(path.is_file() for path in files))
 
+    def test_player_muted_before_and_stopped_after_each_download(self):
+        """2026-11-30: tải xong Suno vẫn phát nhạc mãi → mỗi lượt tải phải tắt
+        tiếng trước và dừng player sau, kể cả khi lượt tải lỗi."""
+        with TemporaryDirectory(prefix="suno-no-play-") as tmp:
+            out = Path(tmp)
+            ids = ["11111111-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                   "22222222-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]
+            events = []
+
+            class Driver:
+                def mute_player(self):
+                    events.append("mute")
+
+                def stop_player(self):
+                    events.append("stop")
+
+                def download_asset_wav(self, song_id, dest):
+                    events.append("dl")
+                    if song_id == ids[1] and events.count("dl") == 2:
+                        raise RuntimeError("mạng chập chờn")
+                    Path(dest).write_bytes(b"RIFF" + b"\0" * 4 + b"WAVEasset")
+                    return {"path": str(dest)}
+
+                def close_extra_tabs(self):
+                    events.append("tabs")
+
+                def _wait(self, ms):
+                    pass
+
+            valid = SimpleNamespace(valid=True, reason="")
+            with mock.patch("backend.video.suno_verify.verify_wav", return_value=valid):
+                files = suno_jobs._download_all(Driver(), ids, out, "Bài", lambda _: None)
+            self.assertEqual(2, len(files))
+            self.assertEqual(["mute", "dl", "stop", "tabs"] * 3, events)
+
     def test_direct_failure_retries_direct_and_never_uses_studio(self):
         with TemporaryDirectory(prefix="suno-download-no-fallback-") as tmp:
             out = Path(tmp)
