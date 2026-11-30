@@ -1362,3 +1362,31 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
   - SunoPanel «✨ AI viết prompt» (`backend/video/suno_prompt.py`)
   - `lyrics_web.py`, `youtube_text.py`
   - các module video
+
+## 2026-11-30 11:57 — «✨ AI viết prompt» Suno chuyển sang ChatGPT web + bộ chọn model hiểu menu kiểu mới
+- **Yêu cầu:** "Có, chuyển nốt". Người dùng gửi kèm ảnh menu model kiểu khác: "Select model", Default / GPT-6.2 Astra / Sol / Terra / Luna…
+- **Nguyên nhân:**
+  - SunoPanel «AI viết prompt» (`generate_suno_styles`) cùng phần dịch tiếng Anh và phân loại kênh mà nó gọi vẫn dùng API OpenAI bằng key.
+  - Bộ chọn model chỉ hiểu menu có `menuitemradio`, nên chưa chắc đọc được menu kiểu mới.
+- **File đã đổi:**
+  - `backend/cover/chatgpt_web.py`:
+    - `_MENU_JS` đọc được cả menuitem/option và dấu ✓
+    - thêm `build_plain_prompt`, `WebChatClient`, `WebApiConfig`, `openai_client`
+    - phiên nhớ lỗi "chưa đăng nhập/xác minh" (`_fatal`) để không chờ lại nhiều lần
+  - `backend/video/suno_prompt.py`, `translate.py`, `channel_match.py`: dùng `openai_client(api_config)`. Nếu ChatGPT web lỗi thì dừng, không thử lại.
+  - `backend/routers/suno.py`: `/generate-styles` hỏi qua `WebApiConfig`, gồm dịch, viết Styles và phân loại kênh.
+  - `backend/video/suno_service.py`: `prepare_batch_prompts` cũng dùng ChatGPT web.
+  - `frontend/src/api/suno.ts`: thời gian chờ «AI viết prompt» tăng lên 30 phút.
+  - `tests/test_music_director.py`: thêm test chấm điểm menu kiểu 2.
+  - `tests/test_chatgpt_web_client.py`: file mới, 10 test.
+- **Trước:** «AI viết prompt» gọi API key với model trong Cài đặt.
+- **Sau:** «AI viết prompt» hỏi ChatGPT web trong cửa sổ riêng của tool, dùng model mạnh nhất và mức suy nghĩ High. Với menu kiểu Astra/Sol/Terra/Luna, tool chọn bản số cao nhất đứng đầu (GPT-6.2 Astra). Có thể mất vài phút.
+- **Kiểm thử:**
+  - nhóm test liên quan đạt 94/94
+  - test mới đạt 10/10
+  - toàn bộ test tool chính đạt 1203/1203 (1 bỏ qua)
+  - Cover Audio Tool đạt 157/157
+- **Kết quả:** xong. Cần khởi động lại tool. Giao diện sẽ được build lại qua hook.
+- **Tồn đọng:**
+  - Menu kiểu 2 mới chỉ được kiểm bằng test giả lập, chưa chạy thật trên trình duyệt.
+  - Các chỗ vẫn dùng API key: `lyrics_web.py`, `youtube_text.py`, các module video, `batch_ideas`/`prompt_gen`, phần dịch trong route projects/youtube.
