@@ -1459,3 +1459,12 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Sau:** giọng gốc (AI đoán hoặc người dùng chọn ở tab ②) giữ nguyên trong DB. Gốc nam → giữ lời. Gốc nữ → hỏi ChatGPT web chỉ đổi xưng hô/từ chỉ giới (em↔anh, cô gái↔chàng trai…), kiểm tra cùng số dòng + số tiếng mỗi dòng + đổi ≤ 35% số tiếng; không đạt/lỗi → đổi «anh»↔«em» theo luật (giữ cụm «anh em»). Bản đã đổi đưa vào AI Music Director; `lyrics_text` gốc không bị sửa. Chữ ký cache có đánh dấu «female->male». Không áp cho bài song ca, bài chưa rõ giọng, hoặc chế độ bài mới lời AI.
 - **Kiểm thử:** test_music_director 36/36 OK; toàn bộ tool chính 1215 OK; Cover Audio Tool 238 OK.
 - **Tồn đọng:** khởi động lại tool khi không có job chạy.
+
+## 2026-12-01 11:10 +07:00 — Thêm bộ chọn tempo nhạc gốc 5× và 6×
+
+- **Yêu cầu:** Thêm hai mức 5× và 6× cạnh mức mặc định 4.5×.
+- **Nguyên nhân:** Bộ điều khiển và API xuất WAV giới hạn ở 5×. Khi tiếp tục tải hoặc chạy Mix Set, tool có thể xuất lại bản đã chỉnh theo mặc định 4.5×.
+- **File đã đổi:** `frontend/src/components/cover/SourcePanel.tsx`, `backend/cover/tempo.py`, `backend/cover/nct_jobs.py`, `backend/batch_service.py`, `backend/routers/sources.py`, `tests/test_source_tempo.py`, `AI_CHANGELOG.md`.
+- **Trước/Sau:** 4.5× vẫn là mặc định. Tab Tải nhạc gốc có nút 4.5×, 5× và 6×, với thanh trượt từ 0.2× đến 6×. Tool xuất WAV giữ cao độ và dùng lại mức đã xuất khi tiếp tục cùng bài. Nếu thay file nhạc gốc, tool chuẩn bị lại từ mặc định.
+- **Kiểm thử:** Chạy `unittest` cho `test_source_tempo`, `test_source_tempo_edges` và `test_nct_source`, 46 test đạt. Xuất FFmpeg thật từ tín hiệu 12 giây, xác nhận WAV PCM ở cả 4.5×, 5× và 6× có thời lượng phù hợp.
+- **Tồn đọng tại thời điểm ghi:** Chờ đồng bộ và build qua hook, sau đó nạp backend khi hàng đợi rỗng.

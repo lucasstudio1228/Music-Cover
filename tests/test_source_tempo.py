@@ -1,4 +1,4 @@
-"""Đổi tempo nhạc gốc: dải 0.2×–5×, xuất trong project và lưu DB."""
+"""Đổi tempo nhạc gốc: dải 0.2×–6×, xuất trong project và lưu DB."""
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -8,7 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from backend.cover import tempo
+from backend.cover import nct_jobs, tempo
 
 
 class TempoPureTests(unittest.TestCase):
@@ -16,9 +16,10 @@ class TempoPureTests(unittest.TestCase):
         self.assertEqual(tempo.atempo_filter(0.2), "atempo=0.5,atempo=0.5,atempo=0.8")
         self.assertEqual(tempo.atempo_filter(1), "atempo=1")
         self.assertEqual(tempo.atempo_filter(5), "atempo=2,atempo=2,atempo=1.25")
+        self.assertEqual(tempo.atempo_filter(6), "atempo=2,atempo=2,atempo=1.5")
 
     def test_factor_bounds(self):
-        for value in (0.199, 5.001, float("nan"), float("inf")):
+        for value in (0.199, 6.001, float("nan"), float("inf")):
             with self.assertRaises(tempo.TempoError):
                 tempo.normalize_factor(value)
 
@@ -69,19 +70,25 @@ class TempoApiTests(unittest.TestCase):
             path.write_bytes(b"RIFF-adjusted")
             return path.resolve()
 
-        with mock.patch.object(tempo, "export_file", side_effect=fake_export):
-            response = self.client.post(f"/api/sources/{self.sid}/tempo",
-                                        json={"tempo_factor": 0.2})
-        self.assertEqual(response.status_code, 200, response.text)
-        item = response.json()
-        self.assertEqual(item["tempo_factor"], 0.2)
-        self.assertTrue(item["tempo_ready"])
-        self.assertEqual(item["tempo_file_name"], "adjusted.wav")
+        with mock.patch.object(tempo, "export_file", side_effect=fake_export) as export, \
+                mock.patch.object(nct_jobs, "engine", self.engine):
+            for factor in (0.2, 4.5, 5, 6):
+                with self.subTest(factor=factor):
+                    response = self.client.post(f"/api/sources/{self.sid}/tempo",
+                                                json={"tempo_factor": factor})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    item = response.json()
+                    self.assertEqual(item["tempo_factor"], factor)
+                    self.assertTrue(item["tempo_ready"])
+                    self.assertEqual(item["tempo_file_name"], "adjusted.wav")
+                    export.reset_mock()
+                    self.assertIsNotNone(nct_jobs._ensure_tempo_export(self.sid))
+                    export.assert_not_called()
         audio = self.client.get(f"/api/sources/{self.sid}/tempo/audio")
         self.assertEqual((audio.status_code, audio.content), (200, b"RIFF-adjusted"))
 
     def test_export_rejects_outside_range(self):
-        for factor in (0.19, 5.01):
+        for factor in (0.19, 6.01):
             response = self.client.post(f"/api/sources/{self.sid}/tempo",
                                         json={"tempo_factor": factor})
             self.assertEqual(response.status_code, 400)
