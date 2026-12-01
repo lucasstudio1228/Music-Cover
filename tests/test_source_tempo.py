@@ -12,6 +12,26 @@ from backend.cover import nct_jobs, tempo
 
 
 class TempoPureTests(unittest.TestCase):
+    def test_automatic_export_retries_in_order_and_returns_used_factor(self):
+        output = Path("tempo-6x.wav")
+        with mock.patch.object(tempo, "export_file", side_effect=[
+                tempo.TempoRenderError("render 4.5"), tempo.TempoRenderError("render 5"), output,
+        ]) as export:
+            result = tempo.export_automatic(Path("source.wav"), 1, 2, "Project",
+                                            "Song", "", "", 4.5)
+        self.assertEqual(result, (output, 6))
+        self.assertEqual([call.args[-1] for call in export.call_args_list], [4.5, 5, 6])
+
+    def test_fallback_stops_at_six_and_does_not_retry_other_errors(self):
+        attempt = mock.Mock(side_effect=tempo.TempoRenderError("render"))
+        with self.assertRaises(tempo.TempoRenderError):
+            tempo.with_fallback(5, attempt, (tempo.TempoRenderError,))
+        self.assertEqual(attempt.call_args_list, [mock.call(5.0), mock.call(6.0)])
+        attempt = mock.Mock(side_effect=tempo.TempoError("FFmpeg missing"))
+        with self.assertRaises(tempo.TempoError):
+            tempo.with_fallback(4.5, attempt, (tempo.TempoRenderError,))
+        attempt.assert_called_once_with(4.5)
+
     def test_atempo_chain_covers_extremes(self):
         self.assertEqual(tempo.atempo_filter(0.2), "atempo=0.5,atempo=0.5,atempo=0.8")
         self.assertEqual(tempo.atempo_filter(1), "atempo=1")

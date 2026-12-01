@@ -1468,3 +1468,12 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Trước/Sau:** 4.5× vẫn là mặc định. Tab Tải nhạc gốc có nút 4.5×, 5× và 6×, với thanh trượt từ 0.2× đến 6×. Tool xuất WAV giữ cao độ và dùng lại mức đã xuất khi tiếp tục cùng bài. Nếu thay file nhạc gốc, tool chuẩn bị lại từ mặc định.
 - **Kiểm thử:** Chạy `unittest` cho `test_source_tempo`, `test_source_tempo_edges` và `test_nct_source`, 46 test đạt. Xuất FFmpeg thật từ tín hiệu 12 giây, xác nhận WAV PCM ở cả 4.5×, 5× và 6× có thời lượng phù hợp.
 - **Tồn đọng tại thời điểm ghi:** Chờ đồng bộ và build qua hook, sau đó nạp backend khi hàng đợi rỗng.
+
+## 2026-12-01 11:16 +07:00 — Tự thử tempo 4.5× → 5× → 6×
+
+- **Yêu cầu:** Khi tự động chuẩn bị bài với 4.5× gặp lỗi, thử 5× rồi 6× và nối workflow khi thành công.
+- **Nguyên nhân:** Bước xuất WAV và chuẩn bị Suno Editor chỉ thử một mức tempo cho mỗi lượt.
+- **File đã đổi:** `backend/cover/tempo.py`, `backend/cover/nct_jobs.py`, `backend/batch_service.py`, `backend/cover/suno_cover.py`, `backend/cover/suno_jobs.py`, `tests/test_source_tempo.py`, `tests/test_suno_cover.py`, `AI_CHANGELOG.md`.
+- **Trước/Sau:** Luồng xuất WAV tự động và chuẩn bị Editor lùi sang mức nhanh kế tiếp khi FFmpeg đã chạy nhưng xuất lỗi, khi audio chưa mở được trong Editor, hoặc khi BPM đọc lại không khớp. Mỗi mức mới tạo WAV từ file gốc và lưu mức thực tế, xoá liên kết tới bản Editor của file cũ. Sau khi chuẩn bị thành công, workflow tiếp tục Create, tải, nhập và master như trước. Nếu đang ở 5× thì chỉ thử thêm 6×, ở 6× thì kết thúc khi lỗi. CAPTCHA, bản quyền, thiếu credit, lỗi sau khi gửi Create và các mức chỉnh tay ngoài ba mức trên dùng cách xử lý sẵn có.
+- **Kiểm thử:** 62 test đạt, gồm kiểm thử FFmpeg giả chuyển 4.5× → 5× → 6×, giới hạn retry, và kiểm thử worker Suno giả xác nhận bấm một lần Create rồi nhập đủ hai bản.
+- **Tồn đọng tại thời điểm ghi:** Đồng bộ hai tool và nạp lại backend. Chưa chạy Create thật trên Suno.
