@@ -1477,3 +1477,12 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Trước/Sau:** Luồng xuất WAV tự động và chuẩn bị Editor lùi sang mức nhanh kế tiếp khi FFmpeg đã chạy nhưng xuất lỗi, khi audio chưa mở được trong Editor, hoặc khi BPM đọc lại không khớp. Mỗi mức mới tạo WAV từ file gốc và lưu mức thực tế, xoá liên kết tới bản Editor của file cũ. Sau khi chuẩn bị thành công, workflow tiếp tục Create, tải, nhập và master như trước. Nếu đang ở 5× thì chỉ thử thêm 6×, ở 6× thì kết thúc khi lỗi. CAPTCHA, bản quyền, thiếu credit, lỗi sau khi gửi Create và các mức chỉnh tay ngoài ba mức trên dùng cách xử lý sẵn có.
 - **Kiểm thử:** 62 test đạt, gồm kiểm thử FFmpeg giả chuyển 4.5× → 5× → 6×, giới hạn retry, và kiểm thử worker Suno giả xác nhận bấm một lần Create rồi nhập đủ hai bản.
 - **Tồn đọng tại thời điểm ghi:** Đồng bộ hai tool và nạp lại backend. Chưa chạy Create thật trên Suno.
+
+## 2026-12-01 11:19 +07:00 — Thêm bước tự thử tempo 7×
+
+- **Yêu cầu:** Thử 7× sau khi 6× lỗi trong workflow.
+- **Nguyên nhân:** Chuỗi tự thử và API xuất WAV dừng ở 6×.
+- **File đã đổi:** `backend/cover/tempo.py`, `backend/routers/sources.py`, `frontend/src/components/cover/SourcePanel.tsx`, `tests/test_source_tempo.py`, `tests/test_suno_cover.py`, `AI_CHANGELOG.md`.
+- **Trước/Sau:** Chuỗi tăng từ 4.5× → 5× → 6× lên 4.5× → 5× → 6× → 7×. Khi 7× thành công, workflow ghi lại mức đã dùng và tự tiếp tục. Tab Tải nhạc gốc cũng cho chọn 7×, với 4.5× là mặc định.
+- **Kiểm thử:** FFmpeg xuất WAV PCM 7× từ tín hiệu 14 giây thành file 2.005 giây. Test hồi quy cho chuỗi thử, API và worker Suno giả lập đã được cập nhật.
+- **Tồn đọng tại thời điểm ghi:** Chờ bộ test hồi quy và hook đồng bộ, rồi nạp lại ứng dụng lúc hàng đợi rỗng. Kiểm thử Suno dùng driver giả.

@@ -1,4 +1,4 @@
-"""Đổi tempo nhạc gốc: dải 0.2×–6×, xuất trong project và lưu DB."""
+"""Đổi tempo nhạc gốc: dải 0.2×–7×, xuất trong project và lưu DB."""
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -13,20 +13,21 @@ from backend.cover import nct_jobs, tempo
 
 class TempoPureTests(unittest.TestCase):
     def test_automatic_export_retries_in_order_and_returns_used_factor(self):
-        output = Path("tempo-6x.wav")
+        output = Path("tempo-7x.wav")
         with mock.patch.object(tempo, "export_file", side_effect=[
-                tempo.TempoRenderError("render 4.5"), tempo.TempoRenderError("render 5"), output,
+                tempo.TempoRenderError("render 4.5"), tempo.TempoRenderError("render 5"),
+                tempo.TempoRenderError("render 6"), output,
         ]) as export:
             result = tempo.export_automatic(Path("source.wav"), 1, 2, "Project",
                                             "Song", "", "", 4.5)
-        self.assertEqual(result, (output, 6))
-        self.assertEqual([call.args[-1] for call in export.call_args_list], [4.5, 5, 6])
+        self.assertEqual(result, (output, 7))
+        self.assertEqual([call.args[-1] for call in export.call_args_list], [4.5, 5, 6, 7])
 
-    def test_fallback_stops_at_six_and_does_not_retry_other_errors(self):
+    def test_fallback_stops_at_seven_and_does_not_retry_other_errors(self):
         attempt = mock.Mock(side_effect=tempo.TempoRenderError("render"))
         with self.assertRaises(tempo.TempoRenderError):
             tempo.with_fallback(5, attempt, (tempo.TempoRenderError,))
-        self.assertEqual(attempt.call_args_list, [mock.call(5.0), mock.call(6.0)])
+        self.assertEqual(attempt.call_args_list, [mock.call(5.0), mock.call(6.0), mock.call(7.0)])
         attempt = mock.Mock(side_effect=tempo.TempoError("FFmpeg missing"))
         with self.assertRaises(tempo.TempoError):
             tempo.with_fallback(4.5, attempt, (tempo.TempoRenderError,))
@@ -37,9 +38,10 @@ class TempoPureTests(unittest.TestCase):
         self.assertEqual(tempo.atempo_filter(1), "atempo=1")
         self.assertEqual(tempo.atempo_filter(5), "atempo=2,atempo=2,atempo=1.25")
         self.assertEqual(tempo.atempo_filter(6), "atempo=2,atempo=2,atempo=1.5")
+        self.assertEqual(tempo.atempo_filter(7), "atempo=2,atempo=2,atempo=1.75")
 
     def test_factor_bounds(self):
-        for value in (0.199, 6.001, float("nan"), float("inf")):
+        for value in (0.199, 7.001, float("nan"), float("inf")):
             with self.assertRaises(tempo.TempoError):
                 tempo.normalize_factor(value)
 
@@ -92,7 +94,7 @@ class TempoApiTests(unittest.TestCase):
 
         with mock.patch.object(tempo, "export_file", side_effect=fake_export) as export, \
                 mock.patch.object(nct_jobs, "engine", self.engine):
-            for factor in (0.2, 4.5, 5, 6):
+            for factor in (0.2, 4.5, 5, 6, 7):
                 with self.subTest(factor=factor):
                     response = self.client.post(f"/api/sources/{self.sid}/tempo",
                                                 json={"tempo_factor": factor})
@@ -108,7 +110,7 @@ class TempoApiTests(unittest.TestCase):
         self.assertEqual((audio.status_code, audio.content), (200, b"RIFF-adjusted"))
 
     def test_export_rejects_outside_range(self):
-        for factor in (0.19, 6.01):
+        for factor in (0.19, 7.01):
             response = self.client.post(f"/api/sources/{self.sid}/tempo",
                                         json={"tempo_factor": factor})
             self.assertEqual(response.status_code, 400)
