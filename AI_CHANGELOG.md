@@ -1486,3 +1486,11 @@ File này là nguồn bàn giao kỹ thuật cho Codex, ChatGPT hoặc AI khác 
 - **Trước/Sau:** Chuỗi tăng từ 4.5× → 5× → 6× lên 4.5× → 5× → 6× → 7×. Khi 7× thành công, workflow ghi lại mức đã dùng và tự tiếp tục. Tab Tải nhạc gốc cũng cho chọn 7×, với 4.5× là mặc định.
 - **Kiểm thử:** FFmpeg xuất WAV PCM 7× từ tín hiệu 14 giây thành file 2.005 giây. Test hồi quy cho chuỗi thử, API và worker Suno giả lập đã được cập nhật.
 - **Tồn đọng tại thời điểm ghi:** Chờ bộ test hồi quy và hook đồng bộ, rồi nạp lại ứng dụng lúc hàng đợi rỗng. Kiểm thử Suno dùng driver giả.
+
+## 2026-12-01 12:05 — Nhận ra bản Suno bị chặn bản quyền sau khi Create (asset 404)
+- **Yêu cầu:** Bài «Chiếc Lá Mùa Đông» (#98): sửa lời trên tool nhưng Suno vẫn nhận lời cũ; sửa lời tay trên Suno, Create ra bài nhưng tool tải về báo HTTP 404.
+- **Nguyên nhân:** (1) Lời sửa trên tool chỉ chèn ký tự ẩn (zero-width space) giữa các chữ; tool lọc bỏ ký tự ẩn nên lời gửi Suno y như cũ — tool cố ý không lách kiểm tra bản quyền. (2) Hai bản 5a5b9695/dbd238bd (lời sửa tay) bị Suno đánh dấu `error_type = moderation_failure` ngay sau Create: bài hiện trong thư viện nhưng không có nhạc nên asset 404. Trang bài không hiện chữ «failed to generate» nên tool không nhận ra, tải lại 4 lượt rồi báo lỗi khó hiểu.
+- **File đã đổi:** `backend/cover/suno_jobs.py` (thêm `clip_error_from_html`, `_clip_error`; `_download_all` đọc dữ liệu trang bài khi asset 404), `tests/test_suno_moderation_block.py` (mới). Bản cũ: `Trash/backup_moderation_20261201/`.
+- **Trước/Sau:** Trước: 404 → chờ 60 giây × 4 lượt → «Không tải được bản nào… HTTP Error 404». Sau: 404 → đọc trang bài trong trình duyệt (chỉ đọc, không tốn credit); nếu Suno ghi lỗi chặn thì bỏ qua ngay, báo «Suno chặn vì lời bị coi là có bản quyền… cần đổi lời thật, không dùng ký tự ẩn», bài chuyển sang chờ xử lý tay. 404 không có lỗi ghi trên trang vẫn tải lại như cũ. Không sửa `download_asset_wav`/`suno_wav_downloader.py`.
+- **Kiểm thử:** 3 test mới + toàn bộ tool chính: 1221 tests OK (skipped=1); kiểm tra hàm đọc lỗi trên trang thật của 2 bản bị chặn → nhận đúng.
+- **Tồn đọng:** 2 bản đó không có nhạc trên Suno — cần đổi lời thật rồi Create lại. Tool cần khởi động lại (khi không có job) để chạy mã mới.
