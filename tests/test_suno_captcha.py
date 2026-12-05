@@ -465,7 +465,7 @@ class RaiseWindowTests(unittest.TestCase):
                    return_value="foreground") as rp:
             d._alert_human("captcha", None, beep=True)
             d._alert_human("vẫn chờ", None, beep=False)
-        rp.assert_called_once_with(d.page)
+        rp.assert_called_once_with(d.page, "captcha")   # nội dung → popup khi đang ẩn
         self.assertEqual(d.page.front, 1)            # nhắc không bíp: chỉ chuyển tab
         self.assertEqual(d.page.clicks, 0)
 
@@ -492,11 +492,14 @@ class RaiseWindowTests(unittest.TestCase):
 
         page = TitlePage()
         with patch.object(wf, "_find_hwnd", return_value=None), \
-                patch.object(wf, "_cdp_unminimize"):
+                patch.object(wf, "_cdp_unminimize"), \
+                patch("backend.video.browser_visibility.is_hidden", return_value=False):
+            # Chế độ «Hiện trình duyệt» (đang ẩn → chỉ báo popup, xem
+            # tests/test_browser_visibility.py).
             self.assertEqual(wf.raise_page_window(page), "tab-only")
+            self.assertEqual(wf.raise_page_window(object()), "tab-only")   # trang hỏng
         self.assertEqual(page.title, "Create | Suno")
         self.assertEqual(page.front, 1)
-        self.assertEqual(wf.raise_page_window(object()), "tab-only")   # trang hỏng
 
 
 class BatchStopTests(unittest.TestCase):

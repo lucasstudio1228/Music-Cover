@@ -305,7 +305,7 @@ class _ChatGPT:
         self._log(msg)
         try:
             from .window_focus import raise_page_window
-            raise_page_window(self.page)
+            raise_page_window(self.page, msg)
         except Exception:
             pass
         try:
