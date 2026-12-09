@@ -6,7 +6,9 @@ clip động → dựng video có lời chạy → lưu **nháp** YouTube.
 
 > Chỉ cần phần **âm thanh** (cover + master + mix + file lời `.srt` cho CapCut), không làm video?
 > Dùng bản gọn **[Cover Music by Lucas Studio (MasterAudio)](https://github.com/lucasstudio1228/MasterAudio)**.
-> Bản đó chạy cổng 8200, có cả cho Mac, và dùng song song được với tool này.
+> Bản đó chạy cổng 8200 và dùng song song được với tool này.
+
+**Chạy trên:** Windows 10 / 11 (64-bit) · macOS chip M (M1–M4) · macOS chip Intel.
 
 | Bước | Tab trong project | Việc làm |
 |---|---|---|
@@ -21,6 +23,13 @@ Cách dùng hằng ngày: xem **[HUONG_DAN.md](HUONG_DAN.md)**.
 
 ## Có gì mới
 
+- **Chạy được trên Mac** (chip M và chip Intel): cài bằng `install_mac.command`, mở bằng
+  `start_mac.command`, cập nhật bằng `update_mac.command`. Xem [mục Mac](#cài-đặt-trên-mac-macos--chip-m-và-chip-intel).
+- **📁 Tự tải nhạc gốc khi tạo project:** tool tự tìm bài đôi khi chọn nhầm bản (sai ca sĩ /
+  nhạc sĩ). Ở form tạo Mix Set / Track lẻ, mở **📁 Tự tải nhạc gốc** và kéo thả file bài hát
+  đúng vào — tool tự ghép file với bài theo tên (ghép tay được). Bài có file thì tool **bỏ qua
+  bước tự tìm & tải**, các bước sau chạy như cũ (cả tự động lẫn bấm tay). Bài đã tạo rồi: tab ①
+  → **📁 Dùng file của tôi**.
 - **Mở bằng file .exe:** cài xong có lối tắt **Cover Nhac Tool** ngoài Desktop. Tool mở trong
   cửa sổ riêng, không cần trình duyệt, không có cửa sổ đen.
 - **Tạo project không chạy tự động:** chọn **✍️ Chỉ tạo, tôi tự chạy** để tool chỉ tạo sẵn
@@ -42,14 +51,14 @@ Trên trang GitHub bấm **Code → Download ZIP**, rồi giải nén vào nơi 
 `D:\Tools\Cover nhạc`). Nếu biết dùng git thì có thể chạy
 `git clone https://github.com/lucasstudio1228/Music-Cover.git`.
 
-## 2. Cài đặt (Windows, chỉ làm 1 lần)
+## 2. Cài đặt trên Windows (chỉ làm 1 lần)
 
 **Máy cần có sẵn:**
 
 | Thành phần | Ghi chú |
 |---|---|
-| Windows 10 / 11 | Đã có sẵn Edge WebView2 để hiện cửa sổ tool |
-| **Python 3.10 hoặc 3.11** | https://www.python.org/downloads/. Khi cài nhớ tick **"Add Python to PATH"** |
+| Windows 10 / 11 **64-bit** | Đã có sẵn Edge WebView2 để hiện cửa sổ tool. Windows 7 / 8 và bản 32-bit không chạy được |
+| **Python 3.11** (hoặc 3.10) bản **64-bit** | https://www.python.org/downloads/release/python-3119/ → *Windows installer (64-bit)*. Khi cài nhớ tick **"Add Python to PATH"**. Máy có nhiều bản Python cũng được — `install.bat` tự chọn đúng bản |
 | **ffmpeg** | Mở PowerShell gõ `winget install Gyan.FFmpeg` |
 | **Google Chrome** / Cốc Cốc | Để mở Suno, nhaccuatui, ChatGPT |
 | Card NVIDIA *(khuyên dùng)* | AI căn lời và tách giọng chạy nhanh hơn nhiều |
@@ -98,7 +107,7 @@ các bước trên.
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| "Khong tim thay Python" | Cài Python 3.10/3.11 (tick *Add to PATH*), chạy lại `install.bat` |
+| "Khong tim thay Python 3.11 … 64-bit" | Cài Python 3.11 bản 64-bit (tick *Add to PATH*), chạy lại `install.bat` |
 | "Khong tim thay ffmpeg" | `winget install Gyan.FFmpeg`, rồi đóng và mở lại tool |
 | Không thấy lối tắt / mất `CoverNhacTool.exe` | Chạy `update.bat` (tự tạo lại) |
 | Lần đầu mở, tool hỏi cài "thư viện cửa sổ ứng dụng" | Bấm **OK** (cần mạng, khoảng 1 phút) |
@@ -106,6 +115,88 @@ các bước trên.
 | Cửa sổ trắng / không hiện | Dùng tạm `start.bat` (mở bằng trình duyệt) |
 | `update.bat` báo "Tool dang chay" | Đóng tool rồi bấm lại `update.bat` |
 | Máy không có card NVIDIA | Vẫn chạy được, chỉ có AI căn lời / tách giọng chậm hơn |
+
+---
+
+## Cài đặt trên Mac (macOS) — chip M và chip Intel
+
+Trên Mac tool mở bằng **trình duyệt** (Chrome / Safari), không có cửa sổ ứng dụng `.exe` như
+Windows. Mọi bước ① → ⑥ dùng giống Windows, trừ vài điểm ở [Khác biệt trên Mac](#khác-biệt-trên-mac).
+
+**Xem máy mình chip gì:** bấm **logo quả táo** (góc trên bên trái) → **Giới thiệu về máy Mac
+này (About This Mac)**:
+- **"Chip: Apple M1/M2/M3/M4…"** → Mac chip M.
+- **"Bộ xử lý (Processor): … Intel Core i5/i7/i9…"** → Mac chip Intel.
+
+Không cần chọn gì: **`install_mac.command` tự nhận ra loại chip** và cài đúng bộ thư viện.
+
+1. Mở ứng dụng **Terminal** (Cmd + Space → gõ "Terminal").
+2. Cài **Homebrew** nếu chưa có (dán lệnh ở https://brew.sh vào Terminal, Enter).
+3. Dán lệnh sau vào Terminal rồi Enter:
+   ```bash
+   brew install python@3.11 ffmpeg
+   ```
+4. Cài **Google Chrome** (dùng để mở Suno; không có Chrome thì tool tự dùng Chromium).
+5. Tải tool (**Code → Download ZIP**), giải nén. Trong thư mục tool, bấm đúp
+   **`install_mac.command`** và chờ hiện **CAI DAT XONG** (lần đầu 10–20 phút).
+   - Mac báo *"không thể mở vì từ nhà phát triển không xác định"*: **chuột phải** vào file →
+     **Open (Mở)** → **Open** lần nữa. Chỉ cần làm 1 lần cho mỗi file.
+   - Mac báo *"không có quyền"*: mở Terminal, gõ `chmod +x ` (có dấu cách), kéo thả thư mục
+     tool vào, xoá dấu `/` cuối rồi thêm `/*.command`, Enter. Ví dụ:
+     ```bash
+     chmod +x ~/Downloads/Music-Cover-main/*.command
+     ```
+6. Hằng ngày: bấm đúp **`start_mac.command`** → trình duyệt tự mở **http://localhost:8100**.
+   Đóng cửa sổ Terminal đó = tắt tool.
+7. Cập nhật: chờ việc đang chạy xong, đóng cửa sổ `start_mac.command`, bấm đúp
+   **`update_mac.command`**. Project, nhạc, video, setting, đăng nhập được giữ nguyên.
+
+Sau đó làm phần **Cài đặt lần đầu** trong [HUONG_DAN_CAI_DAT.md](HUONG_DAN_CAI_DAT.md) như Windows.
+
+### Mac chip Intel
+
+- **Yêu cầu:** macOS 12 (Monterey) trở lên, RAM từ 8 GB (khuyên 16 GB), trống ổ đĩa ~10 GB.
+- Cài giống hệt các bước trên. Cửa sổ cài sẽ ghi *"May Mac chip INTEL (x86_64)"* — tool tự dùng
+  **PyTorch 2.2.2** (bản cuối cùng còn hỗ trợ Mac Intel) và các thư viện trong
+  `constraints-mac-intel.txt`.
+- Cài xong phải thấy dòng **`OK: torch 2.2.2 - numpy 1.26.4`**. Thấy *[CANH BAO]* / *[LOI]* thì
+  chụp màn hình gửi người hỗ trợ.
+- **Tốc độ:** Mac Intel chạy AI bằng CPU nên AI căn lời (③), tách giọng và dựng video **chậm hơn
+  nhiều**. Nên cắm sạc khi chạy.
+- **macOS cũ (Homebrew báo không hỗ trợ):**
+  - Python: tải **Python 3.11 "macOS 64-bit universal2 installer"** ở
+    https://www.python.org/downloads/macos/ rồi cài như phần mềm bình thường.
+  - ffmpeg: tải file **ffmpeg** ở https://evermeet.cx/ffmpeg/ , giải nén, rồi mở Terminal gõ:
+    ```bash
+    sudo mkdir -p /usr/local/bin && sudo cp ~/Downloads/ffmpeg /usr/local/bin/ && sudo chmod +x /usr/local/bin/ffmpeg
+    ```
+    (Lệnh `sudo` sẽ hỏi mật khẩu máy Mac — bạn tự gõ.)
+
+### Khác biệt trên Mac
+
+- **Mở thư mục** (nút 📂) mở bằng **Finder** thay cho File Explorer.
+- **Font chữ thumbnail:** font Windows được đổi sang font tương ứng có trên Mac (Arial, Georgia,
+  Trebuchet, Verdana, Impact…). Font trang trí chỉ có trên Windows sẽ không hiện trong danh sách
+  chọn font; tiêu đề tự dùng font dự phòng đủ dấu tiếng Việt. Cài **Microsoft Office cho Mac**
+  (hoặc tự cài font) để có thêm font.
+- **Ẩn / hiện trình duyệt:** chức năng ẩn cửa sổ trình duyệt chỉ có trên Windows. Trên Mac cửa sổ
+  Suno / nhaccuatui luôn hiện — cứ để nó chạy, đừng đóng.
+- **Chống máy ngủ:** khi chạy job dài, tool tự giữ Mac không ngủ (lệnh `caffeinate`). Nên cắm sạc.
+- **GPMLogin** (lưu nháp YouTube, Muse.ai): tool nối GPMLogin qua *Local API*. Nếu bạn có GPMLogin
+  chạy trên Mac và bật Local API thì nối giống Windows; không có thì phần ①–⑤ vẫn dùng bình
+  thường, còn video thì bạn tự tải lên YouTube.
+- **Cốc Cốc / Chrome:** tool tự tìm trong thư mục **Applications**.
+
+### Lỗi thường gặp trên Mac
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Bấm đúp file `.command` mở ra trình soạn thảo chữ | Chuột phải → **Open With (Mở bằng)** → **Terminal** |
+| "Khong tim thay Python 3.11" | Cài lại Python 3.11 (Homebrew hoặc python.org), đóng Terminal, chạy lại |
+| "Khong tim thay ffmpeg" | `brew install ffmpeg` (hoặc cách thủ công ở trên) |
+| Trình duyệt không tự mở | Tự mở Chrome/Safari, vào http://localhost:8100 |
+| `update_mac.command` báo "Tool dang chay" | Đóng cửa sổ `start_mac.command` rồi bấm lại |
+| Muốn cài lại từ đầu | Xoá thư mục ẩn `.venv` trong thư mục tool (Cmd + Shift + . để hiện file ẩn), chạy lại `install_mac.command` |
 
 ---
 
@@ -118,7 +209,7 @@ Lần đầu mở tool, `data\app.db` (project, setting) sẽ tự được tạ
 GPMLogin, nhạc và video của bạn. Mỗi người tự đăng nhập và nhập key của mình.
 
 Khi chia sẻ thư mục tool cho người khác, hãy bỏ ra các mục sau (máy kia sẽ tự tạo lại khi chạy
-`install.bat`):
+`install.bat` / `install_mac.command`):
 - `.venv`, `.browser_profile*`;
 - `data\` (trừ 2 file json ở trên);
 - `media`, `outputs`, `stems`, `Trash`;

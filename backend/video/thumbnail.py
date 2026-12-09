@@ -195,6 +195,27 @@ _SEAL_FONTS = [_WF + "msyhbd.ttc", _WF + "msyh.ttc", _WF + "simsun.ttc"]
 _SAFE_PUNCT = set("·—–’‘“”…•|")
 
 
+def _apply_platform_fonts(platform: str | None = None, dirs=None) -> None:
+    """macOS / Linux (2026-12-10): font ở trên là đường dẫn Windows → đổi sang
+    font tương ứng trên máy + thêm font dự phòng đủ dấu tiếng Việt. Windows:
+    không đổi gì."""
+    global _TITLE_FONTS, _SUBTITLE_FONTS, _WIDE_FONTS, _SEAL_FONTS
+    from backend.platform_utils import is_windows, portable_fonts, resolve_font
+    if is_windows(platform):
+        return
+    for f in FONT_CATALOG:
+        f["file"] = resolve_font(f["file"], platform, dirs)
+    for k, v in list(SUB_FONTS.items()):
+        SUB_FONTS[k] = resolve_font(v, platform, dirs)
+    _TITLE_FONTS = portable_fonts(_TITLE_FONTS, "bold", platform, dirs)
+    _SUBTITLE_FONTS = portable_fonts(_SUBTITLE_FONTS, "regular", platform, dirs)
+    _WIDE_FONTS = portable_fonts(_WIDE_FONTS, "bold", platform, dirs)
+    _SEAL_FONTS = portable_fonts(_SEAL_FONTS, "cjk", platform, dirs)
+
+
+_apply_platform_fonts()
+
+
 def font_entry(key: str | None) -> dict | None:
     return next((f for f in FONT_CATALOG if f["key"] == key), None)
 

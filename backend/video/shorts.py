@@ -51,6 +51,9 @@ _HOOK_FONTS = [
     "C:/Windows/Fonts/arialbd.ttf",
     "C:/Windows/Fonts/ariblk.ttf",
 ]
+# macOS / Linux: đổi sang font tương ứng trên máy (Windows giữ nguyên).
+from backend.platform_utils import portable_fonts as _portable_fonts  # noqa: E402
+_HOOK_FONTS = _portable_fonts(_HOOK_FONTS, "bold")
 
 
 def _log_fn(log):

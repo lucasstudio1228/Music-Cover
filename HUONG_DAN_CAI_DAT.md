@@ -3,8 +3,10 @@
 Làm 1 lần duy nhất. Tool cũ (meditation_mixer) KHÔNG bị ảnh hưởng.
 
 ## Bước 0 — Mở tool
-1. Nhấp đúp `start.bat` trong thư mục `D:\Tools\Cover nhạc`.
-2. Mở trình duyệt vào: http://localhost:8100
+1. Nhấp đúp lối tắt **Cover Nhac Tool** ngoài Desktop (hoặc `start.bat` trong thư mục tool).
+   **Trên Mac:** nhấp đúp `start_mac.command` trong thư mục tool (cài lần đầu bằng
+   `install_mac.command` — xem README, mục *Cài đặt trên Mac*).
+2. Nếu mở bằng trình duyệt: vào http://localhost:8100
 3. Vào 1 project bất kỳ (hoặc tạo project mới) → bấm nút **⚙️ Settings** ở góc trên bên phải.
    (Có chấm cam trên nút = chưa nhập API key.)
 
@@ -31,6 +33,9 @@ Vẫn trong Settings, kéo xuống phần thumbnail:
 Đây là cửa sổ Chrome RIÊNG của tool mới, không dính gì tới tool cũ.
 
 ## Bước 3 — Kết nối GPMLogin
+> **Trên Mac:** chỉ làm bước này nếu bạn có GPMLogin chạy trên Mac và bật được *Local API*.
+> Không có thì bỏ qua Bước 3–5; các bước làm nhạc vẫn dùng bình thường.
+
 ### 3a. Trong phần mềm GPMLogin
 1. Mở GPMLogin.
 2. Tạo **1 profile mới** cho kênh YouTube mới (đặt tên dễ nhớ, ví dụ `Cover Nhac`).
