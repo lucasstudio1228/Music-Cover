@@ -94,6 +94,15 @@ class NctPureTests(unittest.TestCase):
             nct.official_query("Mở Lòng Vì Ai (Thazh x Đông Remix) - Inso"),
             "Mở Lòng Vì Ai - Inso")
 
+    def test_official_query_keeps_hyphenated_artist(self):
+        self.assertEqual(nct.official_query("Nơi này có anh - Sơn Tùng M-TP"),
+                         "Nơi này có anh - Sơn Tùng M-TP")
+        self.assertEqual(nct.official_query("Hẹn yêu– Minh Vương M4U"), "Hẹn yêu – Minh Vương M4U")
+        self.assertEqual(nct.official_query("Lạc Trôi -Sơn Tùng M-TP"), "Lạc Trôi - Sơn Tùng M-TP")
+        from backend.cover.audio_sources import metadata_from_query
+        meta = metadata_from_query("Nơi này có anh - Sơn Tùng M-TP")
+        self.assertEqual((meta["title"], meta["artist"]), ("Nơi này có anh", "Sơn Tùng M-TP"))
+
     def test_direct_variant_link_is_allowed_as_explicit_fallback(self):
         page = mock.MagicMock()
         with mock.patch.object(nct, "read_song", return_value={
