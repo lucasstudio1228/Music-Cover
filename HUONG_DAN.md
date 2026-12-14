@@ -11,8 +11,8 @@ Chưa cài tool? Xem [README.md](README.md). Chưa cài đặt lần đầu (API
 4. [Tab ② Suno Cover](#4-tab--suno-cover)
 5. [Tab ③ Lời bài hát](#5-tab--lời-bài-hát)
 6. [Tab ④ Mix](#6-tab--mix)
-7. [Tab ⑤ Video](#7-tab--video)
-8. [Tab ⑥ Duyệt & đăng](#8-tab--duyệt--đăng)
+7. [Tab ⑤ Video & đăng](#7-tab--video--đăng)
+8. [Đăng YouTube (cuối tab ⑤)](#8-đăng-youtube-cuối-tab-)
 9. [File nằm ở đâu?](#9-file-nằm-ở-đâu)
 10. [Khi có trục trặc](#10-khi-có-trục-trặc)
 
@@ -20,14 +20,16 @@ Chưa cài tool? Xem [README.md](README.md). Chưa cài đặt lần đầu (API
 
 ## 1. Làm 1 video cover nhanh nhất
 
-1. Mở tool → bấm **+ New Project** → chọn **🎼 Mix Set**.
+> **Giao diện:** trong mỗi project, các tab là một thanh bước ở trên cùng (1 Nhạc gốc › 2 Suno Cover › 3 Lời bài hát › 4 Mix › 5 Video & đăng). Mỗi bài chỉ hiện nút hay dùng; nút ít dùng (Tìm bài khác, Dùng file của tôi, Loại bài, Xoá…) nằm trong **⋯ Thêm** ở cuối dòng bài. Phần giải thích dài được thu gọn trong **ℹ️ Hướng dẫn** — bấm để mở.
+
+1. Mở tool → bấm **＋ Tạo project mới** → chọn **🎼 Mix Set**.
 2. Gõ tên project (tên này sẽ in trên thumbnail, nên đặt đẹp) và dán danh sách bài, mỗi dòng 1
    bài dạng **Tên bài - Ca sĩ**.
 3. Chọn **🎧 Tạo & chạy tự động** → kiểu **🎬 Audio + Video** → tick ô xác nhận dùng credit Suno →
    bấm tạo.
 4. Tool tự làm hết. Bạn chỉ cần để ý khi tool **kêu «bíp»**: đó là lúc cần bạn bấm tay trong cửa
    sổ Suno (captcha, đồng ý điều khoản, chỉnh Tempo…).
-5. Xong, vào tab **⑥ Duyệt & đăng** xem lại video. Video đã được lưu **nháp** trên YouTube, bạn
+5. Xong, vào tab **⑤ Video & đăng** xem lại video. Video đã được lưu **nháp** trên YouTube, bạn
    tự vào YouTube Studio để công khai.
 
 > **Tool tìm nhầm bài gốc** (sai ca sĩ, sai bản)? Tự tải bài đúng về máy, rồi **kéo thả vào
@@ -37,7 +39,7 @@ Chưa cài tool? Xem [README.md](README.md). Chưa cài đặt lần đầu (API
 
 ## 2. Tạo project
 
-Bấm **+ New Project**, chọn 1 trong 4 kiểu:
+Bấm **＋ Tạo project mới**, chọn 1 trong 4 kiểu:
 
 | Kiểu | Dùng khi |
 |---|---|
@@ -115,14 +117,15 @@ bấm **📝 Xem/sửa lời** liếc lại.
    Chọn sai thì đổi ở ô chọn của dòng đó.
 4. Bấm **⬆ Nhập N bài gốc**. Mỗi dòng báo ✅ khi xong.
 
-**Một bài:** bấm **📁 Dùng file của tôi** ngay ở bài đó trong danh sách bên phải.
+**Một bài:** bấm **⋯ Thêm → 📁 Dùng file của tôi** ngay ở bài đó trong danh sách bên phải.
 
 Bài dùng file của bạn sẽ **không bị tool tự tìm & tải nữa**. Tool chỉ lấy lời (nếu thiếu) và làm
 bản đổi tempo; các bước sau chạy như bình thường. Muốn quay lại để tool tự tìm thì bấm ✕ bỏ file.
 
 ### Các nút khác
 
-- **✏️ Tìm bài khác**: tool chọn nhầm bài → dán thẳng link bài đúng.
+- **⋯ Thêm → ✏️ Tìm bài khác**: tool chọn nhầm bài → dán thẳng link bài đúng.
+- **⋯ Thêm** còn có: ✅ Đối chiếu lại lyrics, 🚫 Loại khỏi Mix Set, 🗑 Xoá.
 - **🎚 Tempo**: tool tự làm bản đổi tempo (mặc định 4.5×) để đưa lên Suno; kéo thanh này để chỉnh tay.
 - **🔑 Cần đăng nhập**: chưa đăng nhập nhaccuatui. Đăng nhập xong bấm **↻ Thử lại**.
 - Kéo biểu tượng **⠿** để đổi thứ tự bài (thứ tự phát trong bản mix theo thứ tự này).
@@ -210,7 +213,7 @@ bấm **↻ Master lại**.
 
 ---
 
-## 7. Tab ⑤ Video
+## 7. Tab ⑤ Video & đăng
 
 Tool làm lần lượt:
 1. **3 ảnh** (bằng ChatGPT, lỗi thì tự chuyển Muse.ai): ảnh bìa, bảng nhân vật, bảng bối cảnh.
@@ -224,7 +227,7 @@ Các nút: **Tạo toàn bộ video** · **Tạo tiếp** (giữ cái đã có, 
 
 ---
 
-## 8. Tab ⑥ Duyệt & đăng
+## 8. Đăng YouTube (cuối tab ⑤)
 
 - Bấm **▶ Xem trước video** để tự duyệt.
 - AI viết **tiêu đề + mô tả** (có mốc thời gian từng bài).
@@ -251,7 +254,7 @@ Mỗi project có 1 thư mục trong `media\`. Bấm nút **📂** trong tool đ
 2. Cho thoáng dòng: chọn phụ đề → **Văn bản → Cơ bản → Khoảng cách dòng** → tăng thêm (ví dụ +1) →
    **Áp dụng cho tất cả**.
 
-Project đã xoá nằm trong **Thùng rác** vài ngày (nút ở trang Projects), khôi phục được.
+Project đã xoá nằm trong **Thùng rác** vài ngày (trang Projects → **⋯ Quản lý → 🗑 Thùng rác**), khôi phục được.
 
 ---
 

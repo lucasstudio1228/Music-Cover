@@ -29,8 +29,7 @@ Mỗi project có 6 tab, đi lần lượt từ trái sang phải:
 | ② **Suno Cover** | Làm bản cover trên Suno (hoặc kéo thả bản cover bạn đã có), rồi master |
 | ③ **Lời bài hát** | AI căn từng câu lời theo nhạc, tải file lời `.srt` |
 | ④ **Mix** | Ghép các bài thành 1 bản nhạc dài, đều âm lượng |
-| ⑤ **Video** | Ảnh bìa, clip động, thumbnail có chữ, dựng video có lời chạy |
-| ⑥ **Duyệt & đăng** | Xem lại, AI viết tiêu đề + mô tả, lưu **nháp** YouTube (không bao giờ tự công khai) |
+| ⑤ **Video & đăng** | Ảnh bìa, clip động, thumbnail có chữ, dựng video có lời chạy; AI viết tiêu đề + mô tả, lưu **nháp** YouTube (không bao giờ tự công khai) |
 
 ## Có gì mới
 
