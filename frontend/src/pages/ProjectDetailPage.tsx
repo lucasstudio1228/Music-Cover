@@ -17,7 +17,6 @@ import CoverPanel from '../components/cover/CoverPanel';
 import SourcePanel from '../components/cover/SourcePanel';
 import SunoCoverPanel from '../components/cover/SunoCoverPanel';
 import RejectedLyricsDialog from '../components/cover/RejectedLyricsDialog';
-import PublishPanel from '../components/cover/PublishPanel';
 import WorkflowStatusBar from '../components/shared/WorkflowStatusBar';
 import { useStemPlayer } from '../hooks/useStemPlayer';
 import { useProject, useUpdateProject } from '../api/projects';
@@ -27,16 +26,23 @@ import { useMixes, useCreateMix, useDeleteMix } from '../api/mixes';
 import type { Mix, MixCreate } from '../types';
 
 // Thứ tự theo workflow cover: tải bài gốc → Suno cover → lời → mix → video → duyệt & đăng.
-type Tab = 'source' | 'suno' | 'lyrics' | 'audio' | 'video' | 'publish';
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'source', label: '① Tải nhạc gốc' },
-  { key: 'suno', label: '② Suno Cover' },
-  { key: 'lyrics', label: '③ Lời bài hát' },
-  { key: 'audio', label: '④ Mix' },
-  { key: 'video', label: '⑤ Video' },
-  { key: 'publish', label: '⑥ Duyệt & đăng' },
+// Tab «⑥ Duyệt & đăng» chưa có nội dung (phần đăng YouTube nằm cuối tab Video) → ẩn đi,
+// link cũ ?tab=publish chuyển sang Video.
+type Tab = 'source' | 'suno' | 'lyrics' | 'audio' | 'video';
+const TABS: { key: Tab; label: string; hint: string }[] = [
+  { key: 'source', label: 'Nhạc gốc',
+    hint: 'Thêm bài hát gốc: gõ «Tên bài – Ca sĩ» để tool tự tìm & tải, hoặc kéo thả file bạn đã có.' },
+  { key: 'suno', label: 'Suno Cover',
+    hint: 'Làm bản cover cho từng bài trên Suno, hoặc kéo thả bản cover bạn đã có sẵn.' },
+  { key: 'lyrics', label: 'Lời bài hát',
+    hint: 'Kiểm tra lời và thứ tự bài — AI căn lời theo nhạc để làm phụ đề cho video.' },
+  { key: 'audio', label: 'Mix',
+    hint: 'Ghép các bản cover thành 1 file nhạc dài, âm lượng các bài đều nhau.' },
+  { key: 'video', label: 'Video & đăng',
+    hint: 'Dựng video, ảnh thumbnail rồi lưu nháp lên YouTube.' },
 ];
-const isTab = (t: string | null): t is Tab => TABS.some((x) => x.key === t);
+const toTab = (t: string | null): Tab | null =>
+  t === 'publish' ? 'video' : TABS.some((x) => x.key === t) ? (t as Tab) : null;
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -65,10 +71,11 @@ export default function ProjectDetailPage() {
   const [searchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
   const requireLyrics = searchParams.get('requiredLyrics') === '1';
-  const [tab, setTab] = useState<Tab>(isTab(urlTab) ? urlTab : 'source');
+  const [tab, setTab] = useState<Tab>(toTab(urlTab) ?? 'source');
   // Bấm tác vụ ở thanh dưới đáy → /projects/:id?tab=… → mở đúng tab.
   useEffect(() => {
-    if (isTab(urlTab)) setTab(urlTab);
+    const t = toTab(urlTab);
+    if (t) setTab(t);
   }, [urlTab, projectId]);
   const isSingle = project?.kind === 'single';
   // Track lẻ không tạo mix: mọi đường dẫn cũ tới tab Mix đều chuyển thẳng Video.
@@ -116,14 +123,16 @@ export default function ProjectDetailPage() {
   }
 
   const tabBtn = (t: Tab) =>
-    `px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+    `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
       isSingle && t === 'audio'
-        ? 'cursor-not-allowed bg-surface-2/40 text-gray-600 grayscale'
-        :
-      tab === t
-        ? 'bg-accent text-white'
-        : 'bg-surface-2 text-gray-300 hover:bg-white/10'
+        ? 'cursor-not-allowed text-gray-600'
+        : tab === t
+          ? 'bg-accent text-white shadow-lg shadow-accent/20'
+          : 'text-gray-400 hover:bg-white/5 hover:text-gray-100'
     }`;
+  const stepNo = (t: Tab, i: number) =>
+    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+      tab === t ? 'bg-white text-accent' : 'bg-white/10 text-gray-300'}`}>{i + 1}</span>;
 
   return (
     <AppShell
@@ -152,18 +161,23 @@ export default function ProjectDetailPage() {
         </>
       }
     >
-      <div className="mb-5 flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <button key={t.key} className={tabBtn(t.key)}
-            disabled={isSingle && t.key === 'audio'}
-            title={isSingle && t.key === 'audio'
-              ? 'Bài lẻ dùng trực tiếp file cover đã master và chuyển thẳng sang Video.'
-              : undefined}
-            onClick={() => setTab(t.key)}>
-            {t.label}
-          </button>
+      <nav className="mb-2 flex flex-wrap items-center gap-1 rounded-xl border border-white/5 bg-surface p-1.5">
+        {TABS.map((t, i) => (
+          <div key={t.key} className="flex items-center gap-1">
+            {i > 0 && <span className="px-0.5 text-gray-600">›</span>}
+            <button className={tabBtn(t.key)} onClick={() => setTab(t.key)}
+              disabled={isSingle && t.key === 'audio'}
+              title={isSingle && t.key === 'audio'
+                ? 'Bài lẻ dùng trực tiếp file cover đã master và chuyển thẳng sang Video.'
+                : undefined}>
+              {stepNo(t.key, i)}{t.label}
+            </button>
+          </div>
         ))}
-      </div>
+      </nav>
+      <p className="mb-5 px-1 text-sm text-gray-400">
+        {TABS.find((t) => t.key === tab)?.hint}
+      </p>
 
       {/* Suno từ chối lyrics → hiện ngay ở MỌI tab để dán lyrics khác trước khi tạo lại. */}
       <RejectedLyricsDialog projectId={projectId} />
@@ -233,7 +247,6 @@ export default function ProjectDetailPage() {
 
       {tab === 'video' && <VideoPanel projectId={projectId} />}
 
-      {tab === 'publish' && <PublishPanel onGoToVideo={() => setTab('video')} />}
 
       {editing && (
         <ProjectFormModal
